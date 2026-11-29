@@ -14,8 +14,9 @@ import {
   ChevronRight,
   ChevronDown,
   FilterX,
+  ListChecks,
 } from 'lucide-react';
-import { Task, TaskPriority, TaskStatus, TaskCategory } from '../../types';
+import { Task, Subtask, TaskPriority, TaskStatus, TaskCategory } from '../../types';
 import { useTask } from '../../context/TaskContext';
 
 interface TaskTableProps {
@@ -44,11 +45,42 @@ export const TaskTable: React.FC<TaskTableProps> = ({
     setSelectedCategory,
     setSelectedPriority,
     setSelectedStatus,
+    fetchSubtasks,
+    toggleSubtaskComplete,
   } = useTask();
 
   const [activeMenuTaskId, setActiveMenuTaskId] = useState<string | null>(null);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [expandedSubtasks, setExpandedSubtasks] = useState<Record<string, Subtask[]>>({});
+  const [loadingExpandId, setLoadingExpandId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
+
+  const handleToggleExpandSubtasks = async (taskId: string) => {
+    if (expandedTaskId === taskId) {
+      setExpandedTaskId(null);
+      return;
+    }
+    setExpandedTaskId(taskId);
+    setLoadingExpandId(taskId);
+    try {
+      const list = await fetchSubtasks(taskId);
+      setExpandedSubtasks((prev) => ({ ...prev, [taskId]: list }));
+    } catch {
+      setExpandedSubtasks((prev) => ({ ...prev, [taskId]: [] }));
+    } finally {
+      setLoadingExpandId(null);
+    }
+  };
+
+  const handleToggleInlineSubtask = async (taskId: string, sub: Subtask) => {
+    try {
+      const updated = await toggleSubtaskComplete(taskId, sub.id, !sub.completed);
+      setExpandedSubtasks((prev) => ({ ...prev, [taskId]: updated }));
+    } catch {
+      // handled gracefully
+    }
+  };
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -223,10 +255,12 @@ export const TaskTable: React.FC<TaskTableProps> = ({
               paginatedTasks.map((task) => {
                 const isOverdue = task.status !== 'Completed' && task.dueDate < todayStr;
                 const isDone = task.status === 'Completed';
+                const isExpanded = expandedTaskId === task.id;
+                const inlineSubs = expandedSubtasks[task.id] || [];
 
                 return (
+                  <React.Fragment key={task.id}>
                   <tr
-                    key={task.id}
                     className="group hover:bg-[#F4F6FA]/70 dark:hover:bg-slate-800/40 transition-colors"
                   >
                     {/* Completion Checkbox */}
@@ -275,6 +309,32 @@ export const TaskTable: React.FC<TaskTableProps> = ({
                               </span>
                             ))}
                           </div>
+                        )}
+                        {(task.subtaskTotal || 0) > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleExpandSubtasks(task.id)}
+                            className="inline-flex items-center gap-2 mt-1.5 px-2 py-1 rounded-lg bg-[#ECF2FF]/70 dark:bg-blue-950/40 hover:bg-[#ECF2FF] dark:hover:bg-blue-950/70 transition-colors w-fit cursor-pointer"
+                            title="Click to preview and check off subtasks"
+                          >
+                            <ListChecks className="w-3.5 h-3.5 text-[#5D87FF]" />
+                            <div className="w-16 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                              <div
+                                style={{
+                                  width: `${Math.round(((task.subtaskCompleted || 0) / (task.subtaskTotal || 1)) * 100)}%`,
+                                }}
+                                className="h-full bg-[#13DEB9] rounded-full"
+                              />
+                            </div>
+                            <span className="text-[11px] font-bold text-[#5D87FF] dark:text-blue-300 whitespace-nowrap">
+                              {task.subtaskCompleted || 0}/{task.subtaskTotal} subtasks
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 text-[#5D87FF] transition-transform ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
                         )}
                       </div>
                     </td>
@@ -433,6 +493,67 @@ export const TaskTable: React.FC<TaskTableProps> = ({
                       )}
                     </td>
                   </tr>
+                  {isExpanded && (
+                    <tr className="bg-slate-50/90 dark:bg-slate-900/60 border-b border-[#EEF2F6] dark:border-slate-800">
+                      <td colSpan={8} className="px-6 sm:px-12 py-3.5">
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                              <ListChecks className="w-4 h-4 text-[#5D87FF]" />
+                              Subtasks for "{task.title}" ({task.subtaskCompleted || 0}/{task.subtaskTotal || 0} completed)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onViewTask(task)}
+                              className="text-xs font-bold text-[#5D87FF] hover:underline cursor-pointer"
+                            >
+                              Open Full Details / Edit Subtasks →
+                            </button>
+                          </div>
+
+                          {loadingExpandId === task.id ? (
+                            <p className="text-xs text-slate-400 py-1">Loading subtasks...</p>
+                          ) : inlineSubs.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-1">No subtasks found.</p>
+                          ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                              {inlineSubs.map((sub) => (
+                                <button
+                                  key={sub.id}
+                                  type="button"
+                                  onClick={() => handleToggleInlineSubtask(task.id, sub)}
+                                  className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-800/60 hover:border-[#5D87FF]/50 text-left transition-colors cursor-pointer"
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    {sub.completed ? (
+                                      <CheckCircle2 className="w-4 h-4 text-[#13DEB9] shrink-0" />
+                                    ) : (
+                                      <Circle className="w-4 h-4 text-slate-400 shrink-0" />
+                                    )}
+                                    <span
+                                      className={`text-xs sm:text-sm truncate ${
+                                        sub.completed
+                                          ? 'line-through text-slate-400'
+                                          : 'text-slate-800 dark:text-slate-200 font-medium'
+                                      }`}
+                                    >
+                                      {sub.title}
+                                    </span>
+                                  </div>
+                                  {sub.aiProvider && sub.aiProvider !== 'manual' && (
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-[#5D87FF] dark:bg-blue-950/60 dark:text-blue-300 shrink-0">
+                                      {sub.aiProvider}
+                                    </span>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 );
               })
             )}

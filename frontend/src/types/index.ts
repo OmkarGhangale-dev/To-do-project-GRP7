@@ -2,6 +2,38 @@ export type TaskPriority = 'Low' | 'Medium' | 'High' | 'Urgent';
 export type TaskStatus = 'To Do' | 'In Progress' | 'In Review' | 'Completed';
 export type TaskCategory = 'Development' | 'Design' | 'Marketing' | 'Research' | 'Operations' | 'Productivity';
 
+export interface Subtask {
+  id: string;
+  taskId: string;
+  userId?: string;
+  title: string;
+  completed: boolean;
+  order: number;
+  aiProvider?: string;
+  aiModel?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AIProviderBreakdownResult {
+  provider: string;
+  model: string;
+  success: boolean;
+  responseTimeSeconds: number;
+  subtasks: string[];
+  subtaskCount: number;
+  error: string | null;
+}
+
+export interface AIBreakdownResponse {
+  success: boolean;
+  taskTitle: string;
+  taskDescription: string;
+  promptUsed: string;
+  gemini: AIProviderBreakdownResult;
+  groq: AIProviderBreakdownResult;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -18,6 +50,9 @@ export interface Task {
   ownerName: string;
   assignedTo?: string;
   estimatedHours?: number;
+  subtaskTotal?: number;
+  subtaskCompleted?: number;
+  subtasks?: Subtask[];
 }
 
 export type UserRole = 'admin' | 'user';

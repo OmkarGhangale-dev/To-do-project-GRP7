@@ -19,6 +19,7 @@ import { DeleteConfirmModal } from './components/common/DeleteConfirmModal';
 // Task Modals
 import { TaskModal } from './components/tasks/TaskModal';
 import { TaskDetailModal } from './components/tasks/TaskDetailModal';
+import { AITaskBreakdownModal } from './components/tasks/AITaskBreakdownModal';
 
 // User Pages
 import { DashboardOverview } from './pages/user/DashboardOverview';
@@ -43,7 +44,7 @@ import { Task, TaskStatus } from './types';
 
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, activeRole, currentUser, setActiveRole } = useAuth();
-  const { deleteTask } = useTask();
+  const { tasks, deleteTask } = useTask();
   const { showToast } = useToast();
 
   const isEffectiveAdmin = (currentUser?.role === 'admin' || currentUser?.isSuperAdmin) && activeRole === 'admin';
@@ -89,6 +90,13 @@ const MainAppContent: React.FC = () => {
 
   const [viewingTask, setViewingTask] = useState<Task | null>(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
+  const [isAIBreakdownOpen, setIsAIBreakdownOpen] = useState(false);
+  const [aiBreakdownTask, setAiBreakdownTask] = useState<Task | null>(null);
+
+  const handleOpenAIBreakdown = (task?: Task | null) => {
+    setAiBreakdownTask(task || null);
+    setIsAIBreakdownOpen(true);
+  };
 
   // If not authenticated, render auth views
   if (!isAuthenticated) {
@@ -188,6 +196,7 @@ const MainAppContent: React.FC = () => {
         return (
           <DashboardOverview
             onOpenAddTask={handleOpenAddTask}
+            onOpenAIBreakdown={() => handleOpenAIBreakdown(null)}
             onViewTask={handleViewTask}
             onNavigate={(page) => setCurrentPage(page)}
           />
@@ -196,6 +205,7 @@ const MainAppContent: React.FC = () => {
         return (
           <MyTasksPage
             onAddTask={handleOpenAddTask}
+            onOpenAIBreakdown={() => handleOpenAIBreakdown(null)}
             onViewTask={handleViewTask}
             onEditTask={handleEditTask}
             onDeleteTask={handleDeleteTask}
@@ -236,6 +246,7 @@ const MainAppContent: React.FC = () => {
         return (
           <DashboardOverview
             onOpenAddTask={handleOpenAddTask}
+            onOpenAIBreakdown={() => handleOpenAIBreakdown(null)}
             onViewTask={handleViewTask}
             onNavigate={(page) => setCurrentPage(page)}
           />
@@ -304,6 +315,17 @@ const MainAppContent: React.FC = () => {
         onDelete={(task) => {
           setViewingTask(null);
           handleDeleteTask(task);
+        }}
+        onOpenAIBreakdown={(task) => handleOpenAIBreakdown(task)}
+      />
+
+      <AITaskBreakdownModal
+        isOpen={isAIBreakdownOpen}
+        onClose={() => setIsAIBreakdownOpen(false)}
+        initialTask={aiBreakdownTask}
+        onSubtasksSaved={(savedTask) => {
+          setIsAIBreakdownOpen(false);
+          setViewingTask(savedTask);
         }}
       />
 

@@ -46,6 +46,21 @@ Collection name: `categories`
 | categoryName | String | Category name |
 | createdAt | Timestamp | Creation time |
 
+### D. Subtasks Collection
+Collection name: `subtasks`
+
+| Field | Data Type | Description |
+|---|---|---|
+| taskId | String | Parent task document ID (`tasks.id`) |
+| userId | String | Owner's Firebase UID |
+| title | String | Actionable subtask title (1–200 chars) |
+| completed | Boolean | Completion flag |
+| order | Number | Display order index |
+| aiProvider | String | Source (`"Google Gemini"`, `"GroqCloud"`, or `"manual"`) |
+| aiModel | String / Null | Model identifier if AI-generated |
+| createdAt | Timestamp | Creation time |
+| updatedAt | Timestamp | Last update time |
+
 ## 3. Relationships
 
 - One user can create multiple tasks.

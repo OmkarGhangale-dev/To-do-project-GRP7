@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import confetti from 'canvas-confetti';
 import {
   Task,
+  Subtask,
   TaskStatus,
   TaskPriority,
   TaskCategory,
@@ -44,6 +45,16 @@ interface TaskContextType {
   toggleTaskComplete: (taskId: string) => Promise<void>;
   moveTaskStatus: (taskId: string, newStatus: TaskStatus) => Promise<void>;
   refreshTasks: () => Promise<void>;
+
+  // Subtask Operations
+  fetchSubtasks: (taskId: string) => Promise<Subtask[]>;
+  saveSubtasks: (
+    taskId: string,
+    items: Array<{ title: string; aiProvider?: string; aiModel?: string | null }>
+  ) => Promise<{ saved: number; skippedDuplicates: number; allSubtasks: Subtask[] }>;
+  toggleSubtaskComplete: (taskId: string, subtaskId: string, completed: boolean) => Promise<Subtask[]>;
+  editSubtaskTitle: (taskId: string, subtaskId: string, title: string) => Promise<Subtask[]>;
+  removeSubtask: (taskId: string, subtaskId: string) => Promise<Subtask[]>;
 
   // Category Operations
   addCategory: (name: string) => Promise<void>;
@@ -168,6 +179,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ownerName: currentUser?.name || 'Me',
             assignedTo: t.assignedTo || currentUser?.name || 'Me',
             estimatedHours: t.estimatedHours || 2,
+            subtaskTotal: typeof t.subtaskTotal === 'number' ? t.subtaskTotal : 0,
+            subtaskCompleted: typeof t.subtaskCompleted === 'number' ? t.subtaskCompleted : 0,
           };
         });
         setTasks(mappedTasks);
@@ -359,6 +372,110 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
+  // Helper to keep parent task subtask counts & auto-completion status synchronized in state
+  const syncTaskSubtaskCounts = useCallback(
+    (taskId: string, count: number, completedCount: number, parentStatus?: string) => {
+      let nextStatus: TaskStatus | undefined;
+      if (parentStatus === 'Completed') nextStatus = 'Completed';
+      else if (parentStatus === 'In Progress') nextStatus = 'In Progress';
+      else if (parentStatus === 'In Review') nextStatus = 'In Review';
+      else if (parentStatus === 'Pending' || parentStatus === 'To Do') nextStatus = 'To Do';
+
+      const prevTask = tasks.find((t) => t.id === taskId);
+      const justCompletedAll = nextStatus === 'Completed' && prevTask?.status !== 'Completed';
+
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== taskId) return t;
+          return {
+            ...t,
+            subtaskTotal: count,
+            subtaskCompleted: completedCount,
+            ...(nextStatus
+              ? {
+                  status: nextStatus,
+                  completedAt: nextStatus === 'Completed' ? new Date().toISOString() : undefined,
+                }
+              : {}),
+          };
+        })
+      );
+
+      if (justCompletedAll && prevTask) {
+        try {
+          confetti({
+            particleCount: 60,
+            spread: 60,
+            origin: { y: 0.75 },
+          });
+        } catch {}
+        showToast(
+          'Task Completed!',
+          `All subtasks for "${prevTask.title}" are done — main task marked complete!`,
+          'success'
+        );
+      }
+    },
+    [tasks, showToast]
+  );
+
+  const fetchSubtasks = useCallback(async (taskId: string): Promise<Subtask[]> => {
+    const res = await api.getSubtasks(taskId);
+    if (res.success) {
+      syncTaskSubtaskCounts(taskId, res.count, res.completedCount);
+      return res.data || [];
+    }
+    return [];
+  }, [syncTaskSubtaskCounts]);
+
+  const saveSubtasks = useCallback(
+    async (
+      taskId: string,
+      items: Array<{ title: string; aiProvider?: string; aiModel?: string | null }>
+    ) => {
+      const res = await api.createSubtasks(taskId, { subtasks: items });
+      syncTaskSubtaskCounts(taskId, res.count, res.completedCount, res.parentStatus);
+      const savedCount = Array.isArray(res.data) ? res.data.length : 1;
+      addLog('added subtasks to task', `${savedCount} subtask(s)`);
+      showToast('Subtasks Saved', res.message || `${savedCount} subtask(s) saved.`, 'success');
+      return {
+        saved: savedCount,
+        skippedDuplicates: res.skippedDuplicates || 0,
+        allSubtasks: res.allSubtasks || [],
+      };
+    },
+    [syncTaskSubtaskCounts, addLog, showToast]
+  );
+
+  const toggleSubtaskComplete = useCallback(
+    async (taskId: string, subtaskId: string, completed: boolean): Promise<Subtask[]> => {
+      const res = await api.updateSubtask(taskId, subtaskId, { completed });
+      syncTaskSubtaskCounts(taskId, res.count, res.completedCount, res.parentStatus);
+      return res.allSubtasks || [];
+    },
+    [syncTaskSubtaskCounts]
+  );
+
+  const editSubtaskTitle = useCallback(
+    async (taskId: string, subtaskId: string, title: string): Promise<Subtask[]> => {
+      const res = await api.updateSubtask(taskId, subtaskId, { title });
+      syncTaskSubtaskCounts(taskId, res.count, res.completedCount, res.parentStatus);
+      showToast('Subtask Updated', 'Subtask title saved.', 'info');
+      return res.allSubtasks || [];
+    },
+    [syncTaskSubtaskCounts, showToast]
+  );
+
+  const removeSubtask = useCallback(
+    async (taskId: string, subtaskId: string): Promise<Subtask[]> => {
+      const res = await api.deleteSubtask(taskId, subtaskId);
+      syncTaskSubtaskCounts(taskId, res.count, res.completedCount, res.parentStatus);
+      showToast('Subtask Deleted', 'Subtask removed.', 'info');
+      return res.allSubtasks || [];
+    },
+    [syncTaskSubtaskCounts, showToast]
+  );
+
   // Add Category
   const addCategory = async (name: string) => {
     try {
@@ -496,6 +613,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toggleTaskComplete,
         moveTaskStatus,
         refreshTasks,
+        fetchSubtasks,
+        saveSubtasks,
+        toggleSubtaskComplete,
+        editSubtaskTitle,
+        removeSubtask,
         addCategory,
         addUser,
         updateUser,

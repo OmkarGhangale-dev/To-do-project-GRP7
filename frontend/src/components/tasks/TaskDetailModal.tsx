@@ -1,19 +1,26 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Calendar,
   Clock,
   Tag,
   User,
   CheckCircle2,
+  Circle,
   Copy,
   Edit3,
   Trash2,
   AlertTriangle,
   RotateCcw,
+  Sparkles,
+  Plus,
+  Check,
+  X,
+  ListChecks,
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { Task, TaskPriority, TaskStatus } from '../../types';
+import { Task, Subtask, TaskPriority, TaskStatus } from '../../types';
 import { useTask } from '../../context/TaskContext';
+import { useToast } from '../../context/ToastContext';
 
 interface TaskDetailModalProps {
   isOpen: boolean;
@@ -21,6 +28,7 @@ interface TaskDetailModalProps {
   task: Task | null;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
+  onOpenAIBreakdown?: (task: Task) => void;
 }
 
 export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
@@ -29,14 +37,113 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   task,
   onEdit,
   onDelete,
+  onOpenAIBreakdown,
 }) => {
-  const { toggleTaskComplete, duplicateTask, moveTaskStatus } = useTask();
+  const {
+    tasks,
+    toggleTaskComplete,
+    duplicateTask,
+    moveTaskStatus,
+    fetchSubtasks,
+    saveSubtasks,
+    toggleSubtaskComplete,
+    editSubtaskTitle,
+    removeSubtask,
+  } = useTask();
+  const { showToast } = useToast();
 
-  if (!task) return null;
+  // Keep task metadata synchronized live (e.g. auto-completion when all subtasks are checked)
+  const liveTask = task ? tasks.find((t) => t.id === task.id) || task : null;
+
+  const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+  const [loadingSubtasks, setLoadingSubtasks] = useState(false);
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+  const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
+  const [editingSubtaskValue, setEditingSubtaskValue] = useState('');
+
+  useEffect(() => {
+    if (!isOpen || !task) {
+      setSubtasks([]);
+      setNewSubtaskTitle('');
+      setEditingSubtaskId(null);
+      return;
+    }
+    let active = true;
+    setLoadingSubtasks(true);
+    fetchSubtasks(task.id)
+      .then((list) => {
+        if (active) setSubtasks(list);
+      })
+      .catch(() => {
+        if (active) setSubtasks([]);
+      })
+      .finally(() => {
+        if (active) setLoadingSubtasks(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, task?.id, fetchSubtasks]);
+
+  if (!task || !liveTask) return null;
+
+  const taskStatus = liveTask.status;
+  const completedSubCount = subtasks.filter((s) => s.completed).length;
+  const subtaskProgress =
+    subtasks.length > 0 ? Math.round((completedSubCount / subtasks.length) * 100) : 0;
+
+  const handleAddManualSubtask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newSubtaskTitle.trim();
+    if (!clean) {
+      showToast('Invalid Subtask', 'Subtask title cannot be empty.', 'error');
+      return;
+    }
+    try {
+      const res = await saveSubtasks(task.id, [{ title: clean, aiProvider: 'manual' }]);
+      setSubtasks(res.allSubtasks);
+      setNewSubtaskTitle('');
+    } catch (err: any) {
+      showToast('Could Not Add Subtask', err?.message || 'Duplicate or invalid subtask.', 'error');
+    }
+  };
+
+  const handleToggleSub = async (sub: Subtask) => {
+    try {
+      const updatedList = await toggleSubtaskComplete(task.id, sub.id, !sub.completed);
+      setSubtasks(updatedList);
+    } catch (err: any) {
+      showToast('Error', err?.message || 'Could not update subtask.', 'error');
+    }
+  };
+
+  const handleSaveEditSub = async (subId: string) => {
+    const clean = editingSubtaskValue.trim();
+    if (!clean) {
+      showToast('Invalid Title', 'Subtask title cannot be empty.', 'error');
+      return;
+    }
+    try {
+      const updatedList = await editSubtaskTitle(task.id, subId, clean);
+      setSubtasks(updatedList);
+      setEditingSubtaskId(null);
+    } catch (err: any) {
+      showToast('Update Failed', err?.message || 'Could not rename subtask.', 'error');
+    }
+  };
+
+  const handleDeleteSub = async (subId: string) => {
+    try {
+      const updatedList = await removeSubtask(task.id, subId);
+      setSubtasks(updatedList);
+    } catch (err: any) {
+      showToast('Delete Failed', err?.message || 'Could not remove subtask.', 'error');
+    }
+  };
 
   const todayStr = new Date().toISOString().split('T')[0];
-  const isOverdue = task.status !== 'Completed' && task.dueDate < todayStr;
-  const isCompleted = task.status === 'Completed';
+  const isOverdue = taskStatus !== 'Completed' && liveTask.dueDate < todayStr;
+  const isCompleted = taskStatus === 'Completed';
 
   const priorityStyles: Record<TaskPriority, { bg: string; text: string; border: string }> = {
     Low: {
@@ -92,17 +199,16 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-                statusStyles[task.status].bg
-              } ${statusStyles[task.status].text}`}
+                statusStyles[taskStatus].bg
+              } ${statusStyles[taskStatus].text}`}
             >
-              <span className={`w-2 h-2 rounded-full ${statusStyles[task.status].dot}`} />
-              {task.status}
+              <span className={`w-2 h-2 rounded-full ${statusStyles[taskStatus].dot}`} />
+              {taskStatus}
             </span>
 
             <span
-              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                priorityStyles[task.priority].bg
-              } ${priorityStyles[task.priority].text} ${priorityStyles[task.priority].border}`}
+              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${priorityStyles[task.priority].bg
+                } ${priorityStyles[task.priority].text} ${priorityStyles[task.priority].border}`}
             >
               {task.priority} Priority
             </span>
@@ -197,6 +303,164 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </div>
         )}
 
+        {/* Subtasks & Completion Progress */}
+        <div className="pt-2 space-y-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ListChecks className="w-4 h-4 text-[#5D87FF]" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Subtasks & Progress
+              </span>
+              {subtasks.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#ECF2FF] text-[#5D87FF] dark:bg-blue-950/60 dark:text-blue-300">
+                  {completedSubCount}/{subtasks.length} ({subtaskProgress}%)
+                </span>
+              )}
+            </div>
+
+            {onOpenAIBreakdown && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAIBreakdown(task);
+                }}
+                className="px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#5D87FF] to-indigo-600 hover:from-[#4570EA] hover:to-indigo-700 rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                AI Task Breakdown
+              </button>
+            )}
+          </div>
+
+          {subtasks.length > 0 && (
+            <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div
+                style={{ width: `${subtaskProgress}%` }}
+                className="h-full bg-gradient-to-r from-[#5D87FF] to-[#13DEB9] transition-all duration-300"
+              />
+            </div>
+          )}
+
+          {loadingSubtasks ? (
+            <div className="text-xs text-slate-400 py-2">Loading subtasks...</div>
+          ) : subtasks.length === 0 ? (
+            <div className="text-xs text-slate-400 py-2">
+              No subtasks yet. Add one manually below or use AI Task Breakdown.
+            </div>
+          ) : (
+            <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+              {subtasks.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
+                >
+                  {editingSubtaskId === sub.id ? (
+                    <div className="flex-1 flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={editingSubtaskValue}
+                        onChange={(e) => setEditingSubtaskValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveEditSub(sub.id);
+                          }
+                        }}
+                        className="flex-1 px-2.5 py-1 text-xs bg-white dark:bg-slate-900 border border-[#5D87FF] rounded-lg text-slate-900 dark:text-slate-100 focus:outline-hidden"
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEditSub(sub.id)}
+                        className="p-1 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg cursor-pointer"
+                        title="Save"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingSubtaskId(null)}
+                        className="p-1 text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-700 rounded-lg cursor-pointer"
+                        title="Cancel"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSub(sub)}
+                        className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+                      >
+                        {sub.completed ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#13DEB9] shrink-0" />
+                        ) : (
+                          <Circle className="w-4 h-4 text-slate-400 hover:text-[#5D87FF] shrink-0" />
+                        )}
+                        <span
+                          className={`text-xs sm:text-sm truncate ${sub.completed
+                            ? 'line-through text-slate-400'
+                            : 'text-slate-800 dark:text-slate-200 font-medium'
+                            }`}
+                        >
+                          {sub.title}
+                        </span>
+                        {sub.aiProvider && sub.aiProvider !== 'manual' && (
+                          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-[#5D87FF] dark:bg-blue-950/60 dark:text-blue-300 shrink-0">
+                            {sub.aiProvider}
+                          </span>
+                        )}
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSubtaskId(sub.id);
+                            setEditingSubtaskValue(sub.title);
+                          }}
+                          className="p-1 text-slate-400 hover:text-[#5D87FF] rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                          title="Edit subtask"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSub(sub.id)}
+                          className="p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                          title="Delete subtask"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Add Manual Subtask */}
+          <form onSubmit={handleAddManualSubtask} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={newSubtaskTitle}
+              onChange={(e) => setNewSubtaskTitle(e.target.value)}
+              placeholder="Add a subtask..."
+              className="flex-1 px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:border-[#5D87FF]"
+            />
+            <button
+              type="submit"
+              className="px-3 py-2 bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add
+            </button>
+          </form>
+        </div>
+
         {/* Status Transition Quick Selector */}
         <div className="pt-2">
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
@@ -209,7 +473,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 type="button"
                 onClick={() => moveTaskStatus(task.id, st)}
                 className={`px-3 py-2 text-xs font-semibold rounded-xl border transition-all text-center ${
-                  task.status === st
+                  taskStatus === st
                     ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300 shadow-xs'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
@@ -229,11 +493,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 toggleTaskComplete(task.id);
                 onClose();
               }}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 ${
-                isCompleted
-                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200'
-                  : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs shadow-emerald-600/30'
-              }`}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 ${isCompleted
+                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200'
+                : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs shadow-emerald-600/30'
+                }`}
             >
               {isCompleted ? (
                 <>

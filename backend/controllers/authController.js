@@ -1,5 +1,5 @@
 const userModel = require("../models/userModel");
-const { auth, Timestamp } = require("../config/db");
+const { auth, Timestamp, isLocalDevMode } = require("../config/db");
 const { SUPER_ADMIN_EMAIL } = require("../config/constants");
 
 // GOOGLE AUTHENTICATION
@@ -159,10 +159,10 @@ const register = async (req, res, next) => {
     }
 };
 
-// LOGIN WITH VERIFIED ID TOKEN OR EMAIL CHECK
+// LOGIN WITH VERIFIED ID TOKEN OR EMAIL/PASSWORD
 const login = async (req, res, next) => {
     try {
-        const { idToken, email } = req.body;
+        const { idToken, email, password } = req.body;
 
         if (idToken) {
             const decoded = await auth.verifyIdToken(idToken);
@@ -203,6 +203,29 @@ const login = async (req, res, next) => {
         if (email) {
             const cleanEmail = email.trim().toLowerCase();
             const isSuperAdmin = cleanEmail === SUPER_ADMIN_EMAIL.toLowerCase();
+
+            // In local dev store mode, strictly verify password hash before issuing token
+            if (isLocalDevMode && typeof auth.verifyLocalPassword === "function") {
+                if (!password || typeof password !== "string") {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Password is required."
+                    });
+                }
+                const verifiedUser = await auth.verifyLocalPassword(cleanEmail, password);
+                if (verifiedUser === null) {
+                    return res.status(404).json({
+                        success: false,
+                        message: "User not found with this email."
+                    });
+                }
+                if (verifiedUser === false) {
+                    return res.status(401).json({
+                        success: false,
+                        message: "Invalid email or password."
+                    });
+                }
+            }
 
             const userRecord = await auth.getUserByEmail(cleanEmail);
             let profile = await userModel.getUserById(userRecord.uid);

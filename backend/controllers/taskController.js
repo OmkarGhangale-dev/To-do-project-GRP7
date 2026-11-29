@@ -1,5 +1,6 @@
 const taskModel = require("../models/taskModel");
 const categoryModel = require("../models/categoryModel");
+const subtaskModel = require("../models/subtaskModel");
 const { Timestamp } = require("../config/db");
 
 const allowedPriorities = ["Low", "Medium", "High", "Urgent"];
@@ -128,11 +129,23 @@ const createTask = async (req, res, next) => {
 const getTasks = async (req, res, next) => {
     try {
         const tasks = await taskModel.getTasksByUser(req.user.uid);
+        const subtaskSummary = await subtaskModel.getSubtasksSummaryByUser(req.user.uid);
+
+        const enriched = tasks.map((t) => {
+            const summary = subtaskSummary[t.id] || { total: 0, completed: 0 };
+            const allDone = summary.total > 0 && summary.completed === summary.total;
+            return {
+                ...t,
+                status: allDone ? "Completed" : t.status,
+                subtaskTotal: summary.total,
+                subtaskCompleted: summary.completed
+            };
+        });
 
         return res.status(200).json({
             success: true,
-            count: tasks.length,
-            data: tasks
+            count: enriched.length,
+            data: enriched
         });
     } catch (error) {
         next(error);
@@ -154,9 +167,21 @@ const getTask = async (req, res, next) => {
             });
         }
 
+        let subtasks = [];
+        try {
+            subtasks = await subtaskModel.getSubtasksByTask(req.params.id, req.user.uid);
+        } catch {
+            subtasks = [];
+        }
+
         return res.status(200).json({
             success: true,
-            data: task
+            data: {
+                ...task,
+                subtasks,
+                subtaskTotal: subtasks.length,
+                subtaskCompleted: subtasks.filter((s) => Boolean(s.completed)).length
+            }
         });
     } catch (error) {
         next(error);
@@ -316,6 +341,8 @@ const deleteTask = async (req, res, next) => {
                 message: "Task not found."
             });
         }
+
+        await subtaskModel.deleteSubtasksByTask(req.params.id, req.user.uid);
 
         return res.status(200).json({
             success: true,

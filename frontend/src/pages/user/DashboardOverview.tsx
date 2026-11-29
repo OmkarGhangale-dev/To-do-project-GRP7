@@ -10,6 +10,7 @@ import {
   Circle,
   Eye,
   ArrowRight,
+  Sparkles,
 } from 'lucide-react';
 import { StatCard } from '../../components/common/StatCard';
 import { useAuth } from '../../context/AuthContext';
@@ -18,12 +19,14 @@ import { Task, TaskStatus } from '../../types';
 
 interface DashboardOverviewProps {
   onOpenAddTask: () => void;
+  onOpenAIBreakdown?: () => void;
   onViewTask: (task: Task) => void;
   onNavigate: (page: string) => void;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onOpenAddTask,
+  onOpenAIBreakdown,
   onViewTask,
   onNavigate,
 }) => {
@@ -95,17 +98,26 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             Here's what is happening with your tasks today. You have <strong className="text-slate-800 dark:text-slate-200">{todayTasks.length} tasks scheduled</strong> and <strong className="text-[#FA896B]">{stats.overdue} overdue milestone</strong> requiring attention.
           </p>
 
-          <div className="flex items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               onClick={onOpenAddTask}
-              className="px-5 py-2.5 bg-[#5D87FF] hover:bg-[#4570EA] active:scale-95 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-md shadow-[#5D87FF]/25 transition-all flex items-center gap-2"
+              className="px-5 py-2.5 bg-[#5D87FF] hover:bg-[#4570EA] active:scale-95 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-md shadow-[#5D87FF]/25 transition-all flex items-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Quick Add Task
             </button>
+            {onOpenAIBreakdown && (
+              <button
+                onClick={onOpenAIBreakdown}
+                className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-[#5D87FF] hover:from-indigo-700 hover:to-[#4570EA] active:scale-95 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-md shadow-indigo-500/20 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                AI Task Breakdown
+              </button>
+            )}
             <button
               onClick={() => onNavigate('kanban')}
-              className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-[#EEF2F6] dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors shadow-2xs"
+              className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-[#EEF2F6] dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors shadow-2xs cursor-pointer"
             >
               Open Kanban Board
             </button>
@@ -345,9 +357,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       <div className="min-w-0">
                         <h4
                           onClick={() => onViewTask(task)}
-                          className={`text-xs sm:text-sm font-bold truncate cursor-pointer hover:text-[#5D87FF] ${
-                            isDone ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'
-                          }`}
+                          className={`text-xs sm:text-sm font-bold truncate cursor-pointer hover:text-[#5D87FF] ${isDone ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'
+                            }`}
                         >
                           {task.title}
                         </h4>
@@ -357,6 +368,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                           <span className="font-semibold text-slate-600 dark:text-slate-300">
                             {task.dueTime || '17:00'}
                           </span>
+                          {(task.subtaskTotal || 0) > 0 && (
+                            <>
+                              <span>•</span>
+                              <button
+                                type="button"
+                                onClick={() => onViewTask(task)}
+                                className="font-bold text-[#5D87FF] hover:underline cursor-pointer"
+                              >
+                                {task.subtaskCompleted || 0}/{task.subtaskTotal} subtasks
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

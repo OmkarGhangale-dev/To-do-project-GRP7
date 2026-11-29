@@ -2,13 +2,14 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
-// Initialize Firebase Admin FIRST before any routes/models are loaded
-const { db } = require("./config/db");
+// Initialize Firebase Admin (or local dev store when Firebase credentials absent in dev) FIRST
+const { db, isLocalDevMode } = require("./config/db");
 
 const taskRoutes = require("./routes/taskRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
 const authRoutes = require("./routes/authRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const aiRoutes = require("./routes/aiRoutes");
 const errorHandler = require("./middlewares/errorHandler");
 
 const app = express();
@@ -30,7 +31,7 @@ app.get("/", async (req, res) => {
         res.status(200).json({
             success: true,
             message: "TaskFlow Backend API is running!",
-            firebase: "connected"
+            firebase: isLocalDevMode ? "local-dev-store" : "connected"
         });
     } catch (err) {
         res.status(200).json({
@@ -47,6 +48,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/ai", aiRoutes);
 
 // 404 route
 app.use((req, res) => {

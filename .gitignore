@@ -6,10 +6,13 @@ yarn.lock
 
 # Environment Variables & Secrets
 .env
+**/.env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+**/serviceAccountKey.json
+backend/.dev-data/
 
 # Logs
 logs/

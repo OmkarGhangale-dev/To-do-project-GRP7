@@ -178,4 +178,84 @@ export const api = {
       method: 'GET',
     });
   },
+
+  // AI Task Breakdown API
+  async breakdownTaskWithAI(payload: { title: string; description?: string }) {
+    return request<any>('/ai/breakdown-task', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // Subtasks API
+  async getSubtasks(taskId: string) {
+    return request<{
+      success: boolean;
+      count: number;
+      completedCount: number;
+      progress: number;
+      data: any[];
+    }>(`/tasks/${encodeURIComponent(taskId)}/subtasks`, {
+      method: 'GET',
+    });
+  },
+
+  async createSubtasks(
+    taskId: string,
+    payload: {
+      title?: string;
+      subtasks?: Array<string | { title: string; aiProvider?: string; aiModel?: string | null }>;
+      aiProvider?: string;
+      aiModel?: string | null;
+    }
+  ) {
+    return request<{
+      success: boolean;
+      message: string;
+      skippedDuplicates?: number;
+      count: number;
+      completedCount: number;
+      progress: number;
+      parentStatus?: string;
+      data: any;
+      allSubtasks: any[];
+    }>(`/tasks/${encodeURIComponent(taskId)}/subtasks`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateSubtask(
+    taskId: string,
+    subtaskId: string,
+    payload: { title?: string; completed?: boolean; order?: number }
+  ) {
+    return request<{
+      success: boolean;
+      message: string;
+      count: number;
+      completedCount: number;
+      progress: number;
+      parentStatus?: string;
+      data: any;
+      allSubtasks: any[];
+    }>(`/tasks/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(subtaskId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteSubtask(taskId: string, subtaskId: string) {
+    return request<{
+      success: boolean;
+      message: string;
+      count: number;
+      completedCount: number;
+      progress: number;
+      parentStatus?: string;
+      allSubtasks: any[];
+    }>(`/tasks/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(subtaskId)}`, {
+      method: 'DELETE',
+    });
+  },
 };
