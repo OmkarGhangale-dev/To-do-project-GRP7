@@ -8,6 +8,11 @@
  *   - Default `npm test` skips this suite cleanly when emulator env vars are absent.
  */
 
+// `jwks-rsa` pulls in pure-ESM `jose`, which Jest's CJS runner cannot parse without Babel.
+// Stubbing `jwks-rsa` allows real `firebase-admin/auth` and `firebase-admin/firestore`
+// to run inside Jest against the local Auth and Firestore Emulators.
+jest.mock("jwks-rsa", () => ({ JwksClient: jest.fn() }));
+
 const { createTaskSharingService, SharingServiceError } = require("../services/taskSharingService");
 
 const FIRESTORE_HOST = process.env.FIRESTORE_EMULATOR_HOST;
