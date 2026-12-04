@@ -3,6 +3,7 @@ import { Plus, Search, Filter } from 'lucide-react';
 import { Task, TaskStatus } from '../../types';
 import { KanbanCard } from './KanbanCard';
 import { useTask } from '../../context/TaskContext';
+import { CustomSelect } from '../common/CustomSelect';
 
 interface KanbanBoardProps {
   onViewTask: (task: Task) => void;
@@ -109,39 +110,45 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 text-xs text-slate-400 font-bold uppercase tracking-wider">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
             <span>Priority:</span>
           </div>
-          <select
+          <CustomSelect
             value={selectedPrio}
-            onChange={(e) => setSelectedPrio(e.target.value)}
-            className="text-xs font-semibold px-2.5 py-1.5 bg-[#F4F6FA] dark:bg-slate-800 border border-transparent rounded-lg text-slate-800 dark:text-slate-200 focus:outline-hidden"
-          >
-            <option value="All">All Priorities</option>
-            <option value="Low">Low</option>
-            <option value="Medium">Medium</option>
-            <option value="High">High</option>
-            <option value="Urgent">Urgent</option>
-          </select>
+            onChange={setSelectedPrio}
+            ariaLabel="Filter board by priority"
+            size="sm"
+            menuMinWidth={145}
+            options={[
+              { value: 'All', label: 'All Priorities' },
+              { value: 'Low', label: 'Low', dotColor: 'bg-slate-400' },
+              { value: 'Medium', label: 'Medium', dotColor: 'bg-[#5D87FF]' },
+              { value: 'High', label: 'High', dotColor: 'bg-[#FFAE1F]' },
+              { value: 'Urgent', label: 'Urgent', dotColor: 'bg-[#FA896B]' },
+            ]}
+          />
 
           <div className="flex items-center gap-1.5 text-xs text-slate-400 font-bold uppercase tracking-wider ml-2">
             <span>Category:</span>
           </div>
-          <select
+          <CustomSelect
             value={selectedCat}
-            onChange={(e) => setSelectedCat(e.target.value)}
-            className="text-xs font-semibold px-2.5 py-1.5 bg-[#F4F6FA] dark:bg-slate-800 border border-transparent rounded-lg text-slate-800 dark:text-slate-200 focus:outline-hidden"
-          >
-            <option value="All">All Categories</option>
-            <option value="Development">Development</option>
-            <option value="Design">Design</option>
-            <option value="Marketing">Marketing</option>
-            <option value="Operations">Operations</option>
-            <option value="Research">Research</option>
-            <option value="Productivity">Productivity</option>
-          </select>
+            onChange={setSelectedCat}
+            ariaLabel="Filter board by category"
+            size="sm"
+            menuMinWidth={155}
+            options={[
+              { value: 'All', label: 'All Categories' },
+              { value: 'Development', label: 'Development' },
+              { value: 'Design', label: 'Design' },
+              { value: 'Marketing', label: 'Marketing' },
+              { value: 'Operations', label: 'Operations' },
+              { value: 'Research', label: 'Research' },
+              { value: 'Productivity', label: 'Productivity' },
+            ]}
+          />
         </div>
       </div>
 

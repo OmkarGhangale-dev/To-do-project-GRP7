@@ -1,3 +1,5 @@
+import { SharedCollaborator, SharePermission, TaskActivityItem } from './sharing';
+
 export type TaskPriority = 'Low' | 'Medium' | 'High' | 'Urgent';
 export type TaskStatus = 'To Do' | 'In Progress' | 'In Review' | 'Completed';
 export type TaskCategory = 'Development' | 'Design' | 'Marketing' | 'Research' | 'Operations' | 'Productivity';
@@ -16,8 +18,16 @@ export interface Task {
   completedAt?: string; // ISO date string
   ownerId: string;
   ownerName: string;
+  ownerEmail?: string;
   assignedTo?: string;
   estimatedHours?: number;
+  collaboratorIds?: string[];
+  collaboratorPermissions?: Record<string, SharePermission>;
+  sharedWith?: SharedCollaborator[];
+  lastUpdatedBy?: string;
+  lastUpdatedAt?: string;
+  version?: number;
+  activity?: TaskActivityItem[];
 }
 
 export type UserRole = 'admin' | 'user';
@@ -39,7 +49,17 @@ export interface User {
   bio?: string;
 }
 
-export type NotificationType = 'deadline' | 'overdue' | 'created' | 'completed' | 'system';
+export type NotificationType =
+  | 'deadline'
+  | 'overdue'
+  | 'created'
+  | 'completed'
+  | 'system'
+  | 'invitation'
+  | 'invitation_accepted'
+  | 'invitation_declined'
+  | 'invitation_revoked'
+  | 'task_updated';
 
 export interface NotificationItem {
   id: string;
@@ -49,6 +69,8 @@ export interface NotificationItem {
   timestamp: string; // ISO string
   read: boolean;
   taskId?: string;
+  invitationId?: string;
+  actorName?: string;
   link?: string;
 }
 
@@ -93,4 +115,52 @@ export interface UserPreferences {
   weeklyReport: boolean;
   dateFormat: 'YYYY-MM-DD' | 'MM/DD/YYYY' | 'DD/MM/YYYY';
   timeFormat: '12h' | '24h';
+}
+
+export type TaskSenseExperienceLevel = 'Beginner' | 'Intermediate' | 'Advanced';
+
+export interface TaskSenseEstimate {
+  estimated_hours: {
+    minimum: number;
+    maximum: number;
+  };
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+  effort: 'Low' | 'Moderate' | 'High';
+  complexity: 'Simple' | 'Intermediate' | 'Complex';
+  required_skills: string[];
+  required_resources: string[];
+  recommendations: string[];
+  risk_warnings?: string[];
+  workload_insights?: string;
+  explanation: string;
+  assumptions: string[];
+}
+
+export interface TaskSenseProviderResult {
+  provider: 'gemini' | 'groq';
+  model: string;
+  success: boolean;
+  responseTimeMs: number;
+  data: TaskSenseEstimate | null;
+  metrics?: {
+    speedMs: number;
+    accuracy: number;
+    clarity: number;
+  } | null;
+  error: string | null;
+}
+
+export interface TaskSenseCompareResponse {
+  gemini: TaskSenseProviderResult;
+  groq: TaskSenseProviderResult;
+}
+
+export interface TaskPrefillData {
+  title?: string;
+  description?: string;
+  estimatedHours?: number;
+  priority?: TaskPriority;
+  category?: TaskCategory;
+  dueDate?: string;
+  tags?: string[];
 }

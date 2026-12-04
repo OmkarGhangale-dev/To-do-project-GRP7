@@ -14,6 +14,8 @@ import {
   AlertTriangle,
   ArrowRight,
   Menu,
+  Users,
+  Radio,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -39,6 +41,7 @@ export const Header: React.FC<HeaderProps> = ({
     unreadNotificationCount,
     markNotificationRead,
     markAllNotificationsRead,
+    syncStatus,
   } = useTask();
 
   const [showNotifications, setShowNotifications] = useState(false);
@@ -66,6 +69,8 @@ export const Header: React.FC<HeaderProps> = ({
         return 'Dashboard Overview';
       case 'tasks':
         return 'My Tasks';
+      case 'shared':
+        return 'Shared With Me';
       case 'calendar':
         return 'Calendar Schedule';
       case 'kanban':
@@ -74,6 +79,18 @@ export const Header: React.FC<HeaderProps> = ({
         return 'Completed Archive';
       case 'analytics':
         return 'Productivity Analytics';
+      case 'ai-assistant':
+        return 'AI Assistant';
+      case 'smart-manager':
+        return 'Smart AI Task Manager';
+      case 'task-breakdown':
+        return 'AI Task Breakdown';
+      case 'tasksense':
+        return 'TaskSense AI';
+      case 'description-improver':
+        return 'Task Description Improver';
+      case 'actioniq':
+        return 'ActionIQ AI';
       case 'notifications':
         return 'Notification Centre';
       case 'settings':
@@ -126,6 +143,16 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Actions (Spike Clean Architecture) */}
         <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+          {syncStatus === 'connected' && (
+            <span
+              title="Connected to Firebase Cloud Firestore real-time synchronization"
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/50"
+            >
+              <Radio className="w-3 h-3 text-[#13DEB9]" />
+              Live Sync
+            </span>
+          )}
+
           {/* Quick Add Task Button */}
           <button
             type="button"
@@ -216,23 +243,34 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                   ) : (
                     notifications.slice(0, 5).map((n) => {
-                      const iconMap = {
+                      const iconMap: Record<string, React.ReactNode> = {
                         overdue: <AlertTriangle className="w-4 h-4 text-[#FA896B] shrink-0" />,
                         deadline: <Clock className="w-4 h-4 text-[#FFAE1F] shrink-0" />,
                         completed: <CheckCircle2 className="w-4 h-4 text-[#13DEB9] shrink-0" />,
                         created: <Plus className="w-4 h-4 text-[#5D87FF] shrink-0" />,
                         system: <Shield className="w-4 h-4 text-[#49BEFF] shrink-0" />,
-                      }[n.type];
+                        invitation: <Users className="w-4 h-4 text-[#5D87FF] shrink-0" />,
+                        invitation_accepted: <CheckCircle2 className="w-4 h-4 text-[#13DEB9] shrink-0" />,
+                        invitation_declined: <AlertTriangle className="w-4 h-4 text-slate-400 shrink-0" />,
+                        invitation_revoked: <AlertTriangle className="w-4 h-4 text-[#FA896B] shrink-0" />,
+                        task_updated: <Clock className="w-4 h-4 text-[#5D87FF] shrink-0" />,
+                      };
 
                       return (
                         <div
                           key={n.id}
-                          onClick={() => markNotificationRead(n.id)}
+                          onClick={() => {
+                            markNotificationRead(n.id);
+                            if (n.type === 'invitation') {
+                              setShowNotifications(false);
+                              onNavigate('shared');
+                            }
+                          }}
                           className={`p-3.5 flex items-start gap-3 hover:bg-[#F4F6FA] dark:hover:bg-slate-800/60 transition-colors cursor-pointer ${
                             !n.read ? 'bg-[#ECF2FF]/40 dark:bg-blue-950/20' : ''
                           }`}
                         >
-                          <div className="mt-0.5">{iconMap}</div>
+                          <div className="mt-0.5">{iconMap[n.type] || <Bell className="w-4 h-4 text-slate-400 shrink-0" />}</div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-bold text-slate-900 dark:text-slate-100">

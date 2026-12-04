@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, Tag, MoreHorizontal, AlertTriangle, Eye, Edit3, Trash2 } from 'lucide-react';
+import { Calendar, Tag, MoreHorizontal, AlertTriangle, Eye, Edit3, Trash2, Share2 } from 'lucide-react';
 import { Task, TaskPriority, TaskCategory } from '../../types';
 import { isTaskOverdue } from '../../context/TaskContext';
 
@@ -79,6 +79,13 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           >
             {task.category}
           </span>
+
+          {(task.sharedWith || []).length > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#ECF2FF] text-[#5D87FF] dark:bg-blue-950/60 dark:text-blue-300">
+              <Share2 className="w-2.5 h-2.5" />
+              Shared
+            </span>
+          )}
         </div>
 
         <div className="relative">

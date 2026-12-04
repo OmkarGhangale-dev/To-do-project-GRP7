@@ -6,6 +6,10 @@ const {
     getNextTask,
     comparePrioritize,
     compareNextTask,
+    compareBreakdown,
+    compareTaskSense,
+    compareImproveDescription,
+    compareActionIQ,
 } = require("../controllers/aiController");
 const { authenticateUser } = require("../middlewares/authMiddleware");
 
@@ -35,5 +39,29 @@ router.post("/compare-prioritize", comparePrioritize);
  * Runs identical next-task recommendation prompts against Google Gemini and Groq side-by-side.
  */
 router.post("/compare-next-task", compareNextTask);
+
+/**
+ * POST /api/ai/compare-breakdown
+ * Breaks a complex task into sequential subtasks using Google Gemini and Groq side-by-side.
+ */
+router.post("/compare-breakdown", compareBreakdown);
+
+/**
+ * POST /api/ai/tasksense/compare
+ * Analyses task effort, complexity, risks, and workload using Google Gemini and Groq side-by-side.
+ */
+router.post("/tasksense/compare", compareTaskSense);
+
+/**
+ * POST /api/ai/compare-improve-description
+ * Rewrites unclear task descriptions using Google Gemini and Groq side-by-side.
+ */
+router.post("/compare-improve-description", compareImproveDescription);
+
+/**
+ * POST /api/ai/compare-actioniq
+ * Extracts/recommends practical action items from notes or pending tasks via Gemini and Groq.
+ */
+router.post("/compare-actioniq", compareActionIQ);
 
 module.exports = router;

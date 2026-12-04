@@ -1,4 +1,5 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
+import { getFirestore, Firestore } from 'firebase/firestore';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -27,6 +28,7 @@ const firebaseConfig = {
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
+let db: Firestore | null = null;
 
 export const isFirebaseConfigured = Boolean(
   cleanApiKey &&
@@ -37,6 +39,7 @@ try {
   if (firebaseConfig.apiKey) {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
+    db = getFirestore(app);
   }
 } catch (err) {
   console.warn('Firebase client SDK initialization warning:', err);
@@ -45,7 +48,7 @@ try {
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export { auth, googleProvider };
+export { app, auth, db, googleProvider };
 
 /**
  * Retrieve a fresh Firebase ID token using the authenticated user's getIdToken() method.

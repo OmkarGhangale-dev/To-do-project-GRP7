@@ -1,6 +1,7 @@
 import React from 'react';
-import { Search, RotateCcw, Download, Filter, ChevronDown } from 'lucide-react';
+import { Search, RotateCcw, Download } from 'lucide-react';
 import { useTask } from '../../context/TaskContext';
+import { CustomSelect } from '../common/CustomSelect';
 
 interface TaskFiltersProps {
   onExportCSV?: () => void;
@@ -61,7 +62,6 @@ export const TaskFilters: React.FC<TaskFiltersProps> = ({ onExportCSV }) => {
   return (
     <div className="spike-card p-5 space-y-4">
       <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3.5 justify-between">
-        {/* Search Input with Spike styling */}
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
           <input
@@ -73,7 +73,6 @@ export const TaskFilters: React.FC<TaskFiltersProps> = ({ onExportCSV }) => {
           />
         </div>
 
-        {/* Action Controls */}
         <div className="flex items-center gap-2 self-end md:self-auto">
           {hasActiveFilters && (
             <button
@@ -97,69 +96,63 @@ export const TaskFilters: React.FC<TaskFiltersProps> = ({ onExportCSV }) => {
 
       {/* Filter Selectors Bar with Custom Styled Dropdowns */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#EEF2F6] dark:border-slate-800/80">
-        {/* Status Filter */}
         <div className="relative">
           <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
             Status
           </label>
-          <div className="relative">
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full text-xs font-semibold pl-3 pr-8 py-2.5 bg-white dark:bg-[#151D2A] border border-slate-200/90 dark:border-slate-700/80 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#5D87FF]/20 focus:border-[#5D87FF] transition-all appearance-none cursor-pointer shadow-2xs hover:border-slate-300 dark:hover:border-slate-600"
-            >
-              <option value="All">All Statuses</option>
-              <option value="To Do">To Do</option>
-              <option value="In Progress">In Progress</option>
-              <option value="In Review">In Review</option>
-              <option value="Completed">Completed</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3 pointer-events-none" />
-          </div>
+          <CustomSelect
+            value={selectedStatus}
+            onChange={setSelectedStatus}
+            ariaLabel="Filter by Status"
+            size="sm"
+            options={[
+              { value: 'All', label: 'All Statuses' },
+              { value: 'To Do', label: 'To Do', dotColor: 'bg-slate-400' },
+              { value: 'In Progress', label: 'In Progress', dotColor: 'bg-[#5D87FF]' },
+              { value: 'In Review', label: 'In Review', dotColor: 'bg-[#49BEFF]' },
+              { value: 'Completed', label: 'Completed', dotColor: 'bg-[#13DEB9]' },
+            ]}
+          />
         </div>
 
-        {/* Priority Filter */}
         <div className="relative">
           <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
             Priority
           </label>
-          <div className="relative">
-            <select
-              value={selectedPriority}
-              onChange={(e) => setSelectedPriority(e.target.value)}
-              className="w-full text-xs font-semibold pl-3 pr-8 py-2.5 bg-white dark:bg-[#151D2A] border border-slate-200/90 dark:border-slate-700/80 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#5D87FF]/20 focus:border-[#5D87FF] transition-all appearance-none cursor-pointer shadow-2xs hover:border-slate-300 dark:hover:border-slate-600"
-            >
-              <option value="All">All Priorities</option>
-              <option value="Low">Low Priority</option>
-              <option value="Medium">Medium Priority</option>
-              <option value="High">High Priority</option>
-              <option value="Urgent">Urgent Priority</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3 pointer-events-none" />
-          </div>
+          <CustomSelect
+            value={selectedPriority}
+            onChange={setSelectedPriority}
+            ariaLabel="Filter by Priority"
+            size="sm"
+            options={[
+              { value: 'All', label: 'All Priorities' },
+              { value: 'Low', label: 'Low Priority', dotColor: 'bg-slate-400' },
+              { value: 'Medium', label: 'Medium Priority', dotColor: 'bg-[#5D87FF]' },
+              { value: 'High', label: 'High Priority', dotColor: 'bg-[#FFAE1F]' },
+              { value: 'Urgent', label: 'Urgent Priority', dotColor: 'bg-[#FA896B]' },
+            ]}
+          />
         </div>
 
-        {/* Category Filter */}
         <div className="relative">
           <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
             Category
           </label>
-          <div className="relative">
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full text-xs font-semibold pl-3 pr-8 py-2.5 bg-white dark:bg-[#151D2A] border border-slate-200/90 dark:border-slate-700/80 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#5D87FF]/20 focus:border-[#5D87FF] transition-all appearance-none cursor-pointer shadow-2xs hover:border-slate-300 dark:hover:border-slate-600"
-            >
-              <option value="All">All Categories</option>
-              <option value="Development">Development</option>
-              <option value="Design">Design</option>
-              <option value="Marketing">Marketing</option>
-              <option value="Research">Research</option>
-              <option value="Operations">Operations</option>
-              <option value="Productivity">Productivity</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3 pointer-events-none" />
-          </div>
+          <CustomSelect
+            value={selectedCategory}
+            onChange={setSelectedCategory}
+            ariaLabel="Filter by Category"
+            size="sm"
+            options={[
+              { value: 'All', label: 'All Categories' },
+              { value: 'Development', label: 'Development' },
+              { value: 'Design', label: 'Design' },
+              { value: 'Marketing', label: 'Marketing' },
+              { value: 'Research', label: 'Research' },
+              { value: 'Operations', label: 'Operations' },
+              { value: 'Productivity', label: 'Productivity' },
+            ]}
+          />
         </div>
       </div>
     </div>

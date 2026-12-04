@@ -12,17 +12,19 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   FilterX,
+  Share2,
 } from 'lucide-react';
 import { Task, TaskPriority, TaskStatus, TaskCategory } from '../../types';
 import { useTask } from '../../context/TaskContext';
+import { CustomSelect } from '../common/CustomSelect';
 
 interface TaskTableProps {
   onViewTask: (task: Task) => void;
   onEditTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
   onAddTask: () => void;
+  onShareTask?: (task: Task) => void;
 }
 
 export const TaskTable: React.FC<TaskTableProps> = ({
@@ -30,6 +32,7 @@ export const TaskTable: React.FC<TaskTableProps> = ({
   onEditTask,
   onDeleteTask,
   onAddTask,
+  onShareTask,
 }) => {
   const {
     filteredTasks,
@@ -252,18 +255,42 @@ export const TaskTable: React.FC<TaskTableProps> = ({
                         <button
                           type="button"
                           onClick={() => onViewTask(task)}
-                          className={`text-sm font-bold text-left hover:text-[#5D87FF] transition-colors ${
+                          className={`text-sm font-bold text-left hover:text-[#5D87FF] transition-colors flex flex-wrap items-center gap-2 ${
                             isDone
                               ? 'line-through text-slate-400'
                               : 'text-slate-900 dark:text-slate-100'
                           }`}
                         >
-                          {task.title}
+                          <span>{task.title}</span>
+                          {(task.sharedWith || []).length > 0 && (
+                            <span className="badge badge-blue text-[10px]">
+                              <Share2 className="w-2.5 h-2.5 mr-1" />
+                              Shared ({(task.sharedWith || []).length})
+                            </span>
+                          )}
                         </button>
                         {task.description && (
                           <span className="text-xs text-slate-400 line-clamp-1 mt-0.5">
                             {task.description}
                           </span>
+                        )}
+                        {(task.sharedWith || []).length > 0 && (
+                          <div className="flex items-center gap-2 mt-1">
+                            <div className="flex -space-x-1.5">
+                              {(task.sharedWith || []).slice(0, 3).map((c) => (
+                                <img
+                                  key={c.userId}
+                                  src={c.avatar}
+                                  alt={c.name}
+                                  title={`${c.name} (${c.permission === 'edit' ? 'Can Edit' : 'View Only'})`}
+                                  className="w-4 h-4 rounded-full ring-1 ring-white dark:ring-slate-900 object-cover"
+                                />
+                              ))}
+                            </div>
+                            <span className="text-[10px] text-slate-400">
+                              Updated by {task.lastUpdatedBy || task.ownerName}
+                            </span>
+                          </div>
                         )}
                         {task.tags && task.tags.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
@@ -326,21 +353,19 @@ export const TaskTable: React.FC<TaskTableProps> = ({
 
                     {/* Status inline dropdown */}
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <div className="relative inline-block">
-                        <select
-                          value={task.status}
-                          onChange={(e) => moveTaskStatus(task.id, e.target.value as TaskStatus)}
-                          className={`text-xs font-bold pl-2.5 pr-6 py-1 rounded-xl border border-transparent focus:border-[#5D87FF] focus:outline-hidden cursor-pointer appearance-none ${
-                            statusConfig[task.status].bg
-                          }`}
-                        >
-                          <option value="To Do">To Do</option>
-                          <option value="In Progress">In Progress</option>
-                          <option value="In Review">In Review</option>
-                          <option value="Completed">Completed</option>
-                        </select>
-                        <ChevronDown className="w-3 h-3 opacity-60 absolute right-2 top-2 pointer-events-none" />
-                      </div>
+                      <CustomSelect<TaskStatus>
+                        value={task.status}
+                        onChange={(val) => moveTaskStatus(task.id, val)}
+                        ariaLabel={`Status for ${task.title}`}
+                        size="sm"
+                        menuMinWidth={145}
+                        options={[
+                          { value: 'To Do', label: 'To Do', dotColor: 'bg-slate-400' },
+                          { value: 'In Progress', label: 'In Progress', dotColor: 'bg-[#5D87FF]' },
+                          { value: 'In Review', label: 'In Review', dotColor: 'bg-[#49BEFF]' },
+                          { value: 'Completed', label: 'Completed', dotColor: 'bg-[#13DEB9]' },
+                        ]}
+                      />
                     </td>
 
                     {/* Assignee */}
@@ -368,6 +393,17 @@ export const TaskTable: React.FC<TaskTableProps> = ({
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
+
+                        {onShareTask && (
+                          <button
+                            type="button"
+                            onClick={() => onShareTask(task)}
+                            title="Share Task"
+                            className="p-1.5 text-slate-400 hover:text-[#5D87FF] rounded-lg hover:bg-white dark:hover:bg-slate-800 transition-colors"
+                          >
+                            <Share2 className="w-4 h-4" />
+                          </button>
+                        )}
 
                         <button
                           type="button"

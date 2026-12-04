@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, X, Calendar, Clock, Tag, ChevronDown } from 'lucide-react';
+import { Plus, X, Calendar, Clock, Tag, AlertTriangle, RefreshCw } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { Task, TaskPriority, TaskStatus, TaskCategory } from '../../types';
+import { CustomSelect } from '../common/CustomSelect';
+import { Task, TaskPriority, TaskStatus, TaskCategory, TaskPrefillData } from '../../types';
 import { useTask } from '../../context/TaskContext';
+import { useAuth } from '../../context/AuthContext';
+import { ApiError } from '../../services/api';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -10,6 +13,7 @@ interface TaskModalProps {
   taskToEdit?: Task | null;
   defaultDate?: string;
   defaultStatus?: TaskStatus;
+  prefillData?: TaskPrefillData | null;
 }
 
 const CATEGORIES: TaskCategory[] = [
@@ -30,8 +34,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   taskToEdit,
   defaultDate,
   defaultStatus = 'To Do',
+  prefillData,
 }) => {
-  const { addTask, updateTask, users } = useTask();
+  const { tasks, addTask, updateTask, users } = useTask();
+  const { currentUser } = useAuth();
+  const defaultAssignee = currentUser?.name || 'Me';
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -42,9 +49,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [dueTime, setDueTime] = useState('17:00');
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
-  const [assignedTo, setAssignedTo] = useState('Alex Morgan');
+  const [assignedTo, setAssignedTo] = useState(defaultAssignee);
   const [estimatedHours, setEstimatedHours] = useState(4);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [loadedVersion, setLoadedVersion] = useState<number | undefined>(undefined);
+  const [conflictTask, setConflictTask] = useState<Task | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (taskToEdit) {
@@ -56,10 +66,22 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setDueDate(taskToEdit.dueDate);
       setDueTime(taskToEdit.dueTime || '17:00');
       setTags(taskToEdit.tags || []);
-      setAssignedTo(taskToEdit.assignedTo || 'Alex Morgan');
+      setAssignedTo(taskToEdit.assignedTo || defaultAssignee);
       setEstimatedHours(taskToEdit.estimatedHours || 4);
+      setLoadedVersion(taskToEdit.version || 1);
+    } else if (prefillData) {
+      setTitle(prefillData.title || '');
+      setDescription(prefillData.description || '');
+      setCategory(prefillData.category || 'Development');
+      setPriority(prefillData.priority || 'Medium');
+      setStatus(defaultStatus);
+      setDueDate(prefillData.dueDate || defaultDate || new Date().toISOString().split('T')[0]);
+      setDueTime('17:00');
+      setTags(prefillData.tags && prefillData.tags.length > 0 ? prefillData.tags : ['AI-Generated']);
+      setAssignedTo(defaultAssignee);
+      setEstimatedHours(prefillData.estimatedHours || 4);
+      setLoadedVersion(undefined);
     } else {
-      // Reset form
       setTitle('');
       setDescription('');
       setCategory('Development');
@@ -68,11 +90,38 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setDueDate(defaultDate || new Date().toISOString().split('T')[0]);
       setDueTime('17:00');
       setTags(['Frontend']);
-      setAssignedTo('Alex Morgan');
+      setAssignedTo(defaultAssignee);
       setEstimatedHours(4);
+      setLoadedVersion(undefined);
     }
+    setConflictTask(null);
     setErrors({});
-  }, [taskToEdit, isOpen, defaultDate, defaultStatus]);
+  }, [taskToEdit, prefillData, isOpen, defaultDate, defaultStatus, defaultAssignee]);
+
+  // Real-time concurrent edit detection: if another collaborator updates this task while modal is open
+  useEffect(() => {
+    if (!isOpen || !taskToEdit || loadedVersion === undefined) return;
+    const live = tasks.find((t) => t.id === taskToEdit.id);
+    if (live && (live.version || 1) > loadedVersion) {
+      setConflictTask(live);
+    }
+  }, [isOpen, taskToEdit, tasks, loadedVersion]);
+
+  const handleLoadLatest = () => {
+    if (!conflictTask) return;
+    setTitle(conflictTask.title);
+    setDescription(conflictTask.description);
+    setCategory(conflictTask.category);
+    setPriority(conflictTask.priority);
+    setStatus(conflictTask.status);
+    setDueDate(conflictTask.dueDate);
+    setDueTime(conflictTask.dueTime || '17:00');
+    setTags(conflictTask.tags || []);
+    setAssignedTo(conflictTask.assignedTo || defaultAssignee);
+    setEstimatedHours(conflictTask.estimatedHours || 4);
+    setLoadedVersion(conflictTask.version || 1);
+    setConflictTask(null);
+  };
 
   const handleAddTag = (e: React.KeyboardEvent | React.MouseEvent) => {
     if ('key' in e && e.key !== 'Enter') return;
@@ -88,7 +137,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setTags(tags.filter((t) => t !== tagToRemove));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent, forceOverwrite = false) => {
     e.preventDefault();
     const newErrors: Record<string, string> = {};
 
@@ -104,36 +153,58 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       return;
     }
 
-    if (taskToEdit) {
-      updateTask(taskToEdit.id, {
-        title: title.trim(),
-        description: description.trim(),
-        category,
-        priority,
-        status,
-        dueDate,
-        dueTime,
-        tags,
-        assignedTo,
-        estimatedHours,
-      });
-    } else {
-      addTask({
-        title: title.trim(),
-        description: description.trim(),
-        category,
-        priority,
-        status,
-        dueDate,
-        dueTime,
-        tags,
-        assignedTo,
-        estimatedHours,
-      });
+    setIsSaving(true);
+    try {
+      if (taskToEdit) {
+        const ok = await updateTask(
+          taskToEdit.id,
+          {
+            title: title.trim(),
+            description: description.trim(),
+            category,
+            priority,
+            status,
+            dueDate,
+            dueTime,
+            tags,
+            assignedTo,
+            estimatedHours,
+          },
+          forceOverwrite
+        );
+        if (ok) onClose();
+      } else {
+        await addTask({
+          title: title.trim(),
+          description: description.trim(),
+          category,
+          priority,
+          status,
+          dueDate,
+          dueTime,
+          tags,
+          assignedTo,
+          estimatedHours,
+        });
+        onClose();
+      }
+    } catch (err: any) {
+      if (err instanceof ApiError && err.status === 409 && err.data?.latestTask) {
+        const live = tasks.find((t) => t.id === taskToEdit?.id);
+        if (live) setConflictTask(live);
+      }
+    } finally {
+      setIsSaving(false);
     }
-
-    onClose();
   };
+
+  const assigneeOptions =
+    users.length > 0
+      ? users.map((u) => ({
+          value: u.name,
+          label: `${u.name} (${u.department})`,
+        }))
+      : [{ value: defaultAssignee, label: `${defaultAssignee} (Me)` }];
 
   return (
     <Modal
@@ -147,7 +218,37 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       }
       maxWidth="xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4.5">
+      <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-4.5">
+        {/* Live Concurrent Edit Conflict Banner */}
+        {conflictTask && (
+          <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <div>
+                <strong>Concurrent Update Detected:</strong>{' '}
+                {conflictTask.lastUpdatedBy || 'A collaborator'} modified this task while you were editing it.
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleLoadLatest}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                Load Latest
+              </button>
+              <button
+                type="button"
+                onClick={(e) => handleSubmit(e, true)}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+              >
+                Overwrite Anyway
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Title */}
         <div>
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
@@ -192,40 +293,35 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
               Category
             </label>
-            <div className="relative">
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as TaskCategory)}
-                className="w-full pl-3.5 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#5D87FF]/20 focus:border-[#5D87FF] transition-all appearance-none cursor-pointer"
-              >
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-            </div>
+            <CustomSelect<TaskCategory>
+              value={category}
+              onChange={setCategory}
+              ariaLabel="Task Category"
+              options={CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+            />
           </div>
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
               Priority
             </label>
-            <div className="relative">
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full pl-3.5 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#5D87FF]/20 focus:border-[#5D87FF] transition-all appearance-none cursor-pointer"
-              >
-                {PRIORITIES.map((prio) => (
-                  <option key={prio} value={prio}>
-                    {prio} Priority
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-            </div>
+            <CustomSelect<TaskPriority>
+              value={priority}
+              onChange={setPriority}
+              ariaLabel="Task Priority"
+              options={PRIORITIES.map((prio) => ({
+                value: prio,
+                label: `${prio} Priority`,
+                dotColor:
+                  prio === 'Urgent'
+                    ? 'bg-[#FA896B]'
+                    : prio === 'High'
+                    ? 'bg-[#FFAE1F]'
+                    : prio === 'Medium'
+                    ? 'bg-[#5D87FF]'
+                    : 'bg-slate-400',
+              }))}
+            />
           </div>
         </div>
 
@@ -276,42 +372,37 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-              Initial Status
+              Workflow Status
             </label>
-            <div className="relative">
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as TaskStatus)}
-                className="w-full pl-3.5 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#5D87FF]/20 focus:border-[#5D87FF] transition-all appearance-none cursor-pointer"
-              >
-                {STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-            </div>
+            <CustomSelect<TaskStatus>
+              value={status}
+              onChange={setStatus}
+              ariaLabel="Workflow Status"
+              options={STATUSES.map((st) => ({
+                value: st,
+                label: st,
+                dotColor:
+                  st === 'Completed'
+                    ? 'bg-[#13DEB9]'
+                    : st === 'In Review'
+                    ? 'bg-[#49BEFF]'
+                    : st === 'In Progress'
+                    ? 'bg-[#5D87FF]'
+                    : 'bg-slate-400',
+              }))}
+            />
           </div>
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
               Assignee
             </label>
-            <div className="relative">
-              <select
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-                className="w-full pl-3.5 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#5D87FF]/20 focus:border-[#5D87FF] transition-all appearance-none cursor-pointer"
-              >
-                {users.map((u) => (
-                  <option key={u.id} value={u.name}>
-                    {u.name} ({u.department})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-            </div>
+            <CustomSelect
+              value={assignedTo}
+              onChange={setAssignedTo}
+              ariaLabel="Assignee"
+              options={assigneeOptions}
+            />
           </div>
         </div>
 
@@ -368,9 +459,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </button>
           <button
             type="submit"
-            className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 rounded-xl shadow-xs shadow-blue-600/30 transition-all flex items-center gap-1.5"
+            disabled={isSaving}
+            className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 rounded-xl shadow-xs shadow-blue-600/30 transition-all flex items-center gap-1.5 disabled:opacity-50"
           >
-            {taskToEdit ? 'Save Changes' : 'Create Task'}
+            {isSaving ? 'Saving...' : taskToEdit ? 'Save Changes' : 'Create Task'}
           </button>
         </div>
       </form>

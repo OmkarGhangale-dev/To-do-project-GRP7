@@ -1,4 +1,3 @@
-
 rules_version = '2';
 
 service cloud.firestore {
@@ -29,22 +28,106 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // TASKS COLLECTION
+    // TASKS COLLECTION (Owner + Authorized Collaborators)
     match /tasks/{taskId} {
+
+      function isOwner() {
+        return isSignedIn() && resource.data.userId == request.auth.uid;
+      }
+
+      function isCollaborator() {
+        return isSignedIn()
+               && resource.data.keys().hasAny(['collaboratorIds'])
+               && request.auth.uid in resource.data.collaboratorIds;
+      }
+
+      function canEditAsCollaborator() {
+        return isCollaborator()
+               && resource.data.keys().hasAny(['collaboratorPermissions'])
+               && resource.data.collaboratorPermissions[request.auth.uid] == 'edit';
+      }
+
+      function validPriorityAndStatus() {
+        return request.resource.data.priority in ['Low', 'Medium', 'High', 'Urgent']
+               && request.resource.data.status in ['Pending', 'To Do', 'In Progress', 'In Review', 'Completed'];
+      }
 
       allow create: if isSignedIn()
                     && request.resource.data.userId == request.auth.uid
-                    && request.resource.data.priority in ['Low', 'Medium', 'High']
-                    && request.resource.data.status in ['Pending', 'In Progress', 'Completed'];
+                    && validPriorityAndStatus();
 
-      allow read, delete: if isSignedIn()
-                          && resource.data.userId == request.auth.uid;
+      allow read: if isOwner() || isCollaborator();
+
+      allow update: if validPriorityAndStatus() && (
+                      isOwner()
+                      || (
+                        canEditAsCollaborator()
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                          'userId',
+                          'ownerId',
+                          'ownerName',
+                          'ownerEmail',
+                          'collaboratorIds',
+                          'collaboratorPermissions',
+                          'sharedWith'
+                        ])
+                      )
+                    );
+
+      allow delete: if isOwner();
+    }
+
+    // TASK INVITATIONS COLLECTION
+    match /taskInvitations/{invitationId} {
+
+      function isInvOwner() {
+        return isSignedIn() && resource.data.ownerId == request.auth.uid;
+      }
+
+      function isInvitee() {
+        return isSignedIn() && (
+          resource.data.inviteeId == request.auth.uid
+          || (request.auth.token.email != null && resource.data.inviteeEmail == request.auth.token.email)
+        );
+      }
+
+      allow read: if isInvOwner() || isInvitee();
+
+      allow create: if isSignedIn()
+                    && request.resource.data.ownerId == request.auth.uid
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.permission in ['view', 'edit'];
+
+      allow update: if (
+                      isInvOwner()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'respondedAt'])
+                      && request.resource.data.status == 'revoked'
+                    )
+                    || (
+                      isInvitee()
+                      && resource.data.status == 'pending'
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'respondedAt', 'inviteeId'])
+                      && request.resource.data.status in ['accepted', 'declined']
+                    );
+
+      allow delete: if isInvOwner();
+    }
+
+    // NOTIFICATIONS COLLECTION
+    match /notifications/{notificationId} {
+
+      allow read: if isSignedIn()
+                  && resource.data.recipientId == request.auth.uid;
 
       allow update: if isSignedIn()
-                    && resource.data.userId == request.auth.uid
-                    && request.resource.data.userId == request.auth.uid
-                    && request.resource.data.priority in ['Low', 'Medium', 'High']
-                    && request.resource.data.status in ['Pending', 'In Progress', 'Completed'];
+                    && resource.data.recipientId == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isSignedIn()
+                    && resource.data.recipientId == request.auth.uid;
+
+      // Notifications are created securely by backend Admin SDK or Cloud Functions
+      allow create: if false;
     }
 
     // CATEGORIES COLLECTION

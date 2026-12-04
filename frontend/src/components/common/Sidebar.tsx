@@ -15,6 +15,12 @@ import {
   ShieldCheck,
   X,
   Sparkles,
+  Users,
+  BrainCircuit,
+  GitBranch,
+  Activity,
+  Wand2,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTask } from '../../context/TaskContext';
@@ -51,9 +57,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const { currentUser, logout, activeRole, setActiveRole } = useAuth();
-  const { unreadNotificationCount, tasks } = useTask();
+  const {
+    unreadNotificationCount,
+    filteredTasks,
+    sharedWithMeTasks,
+    pendingIncomingCount,
+  } = useTask();
 
-  const taskCount = tasks.filter((t) => t.status !== 'Completed').length;
+  const taskCount = filteredTasks.filter((t) => t.status !== 'Completed').length;
+  const sharedBadgeCount = sharedWithMeTasks.length + pendingIncomingCount;
 
   const navGroups: NavGroup[] = [
     {
@@ -66,9 +78,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'APPS',
       items: [
         { id: 'tasks', label: 'My Tasks', icon: CheckSquare, badge: taskCount },
+        {
+          id: 'shared',
+          label: 'Shared With Me',
+          icon: Users,
+          badge: sharedBadgeCount > 0 ? sharedBadgeCount : undefined,
+          badgeColor:
+            pendingIncomingCount > 0
+              ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+              : 'bg-[#ECF2FF] text-[#5D87FF] dark:bg-blue-950/60 dark:text-blue-300',
+        },
         { id: 'calendar', label: 'Calendar Schedule', icon: Calendar },
         { id: 'kanban', label: 'Kanban Board', icon: Kanban },
         { id: 'completed', label: 'Completed Archive', icon: CheckCircle },
+      ],
+    },
+    {
+      title: 'AI WORKSPACE',
+      items: [
+        { id: 'smart-manager', label: 'Smart AI Manager', icon: BrainCircuit },
+        { id: 'task-breakdown', label: 'AI Task Breakdown', icon: GitBranch },
+        { id: 'tasksense', label: 'TaskSense AI', icon: Activity },
+        { id: 'description-improver', label: 'Description Improver', icon: Wand2 },
+        { id: 'actioniq', label: 'ActionIQ AI', icon: Zap },
       ],
     },
     {

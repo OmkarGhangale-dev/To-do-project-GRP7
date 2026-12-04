@@ -32,7 +32,8 @@ const createTask = async (req, res, next) => {
             category,
             tags,
             assignedTo,
-            estimatedHours
+            estimatedHours,
+            ownerName
         } = req.body;
 
         if (typeof title !== "string" || !title.trim()) {
@@ -66,14 +67,14 @@ const createTask = async (req, res, next) => {
         if (priority !== undefined && !allowedPriorities.includes(priority)) {
             return res.status(400).json({
                 success: false,
-                message: "Priority must be Low, Medium, or High."
+                message: "Priority must be Low, Medium, High, or Urgent."
             });
         }
 
         if (status !== undefined && !allowedStatuses.includes(status)) {
             return res.status(400).json({
                 success: false,
-                message: "Status must be Pending, In Progress, or Completed."
+                message: "Status must be Pending, To Do, In Progress, In Review, or Completed."
             });
         }
 
@@ -111,9 +112,16 @@ const createTask = async (req, res, next) => {
         }
 
         const now = Timestamp.now();
+        const nowISO = new Date().toISOString();
+        const resolvedOwnerName =
+            (typeof ownerName === "string" && ownerName.trim()) ||
+            (req.user.email ? req.user.email.split("@")[0] : "Owner");
 
         const taskData = {
             userId: req.user.uid,
+            ownerId: req.user.uid,
+            ownerName: resolvedOwnerName,
+            ownerEmail: (req.user.email || "").toLowerCase().trim(),
             title: title.trim(),
             description: description || "",
             categoryId: categoryId || null,
@@ -125,6 +133,21 @@ const createTask = async (req, res, next) => {
             tags: Array.isArray(tags) ? tags : [],
             assignedTo: typeof assignedTo === "string" ? assignedTo.trim() : null,
             estimatedHours: typeof estimatedHours === "number" ? estimatedHours : null,
+            collaboratorIds: [],
+            collaboratorPermissions: {},
+            sharedWith: [],
+            lastUpdatedBy: resolvedOwnerName,
+            lastUpdatedAt: nowISO,
+            version: 1,
+            activity: [
+                {
+                    id: `act-${Date.now()}`,
+                    actorId: req.user.uid,
+                    actorName: resolvedOwnerName,
+                    action: "created this task.",
+                    timestamp: nowISO,
+                },
+            ],
             createdAt: now,
             updatedAt: now
         };
@@ -141,7 +164,7 @@ const createTask = async (req, res, next) => {
     }
 };
 
-// GET ALL USER TASKS
+// GET ALL USER TASKS (Owned + Collaborator shared tasks)
 const getTasks = async (req, res, next) => {
     try {
         const tasks = await taskModel.getTasksByUser(req.user.uid);
@@ -180,7 +203,7 @@ const getTask = async (req, res, next) => {
     }
 };
 
-// UPDATE TASK
+// UPDATE TASK (Owner or 'edit' collaborator; supports optimistic conflict detection)
 const updateTask = async (req, res, next) => {
     try {
         const {
@@ -194,7 +217,11 @@ const updateTask = async (req, res, next) => {
             category,
             tags,
             assignedTo,
-            estimatedHours
+            estimatedHours,
+            completedAt,
+            lastUpdatedBy,
+            activityItem,
+            expectedVersion
         } = req.body;
 
         const updateData = {};
@@ -319,6 +346,10 @@ const updateTask = async (req, res, next) => {
             updateData.estimatedHours = typeof estimatedHours === "number" ? estimatedHours : null;
         }
 
+        if (completedAt !== undefined) {
+            updateData.completedAt = completedAt || null;
+        }
+
         if (Object.keys(updateData).length === 0) {
             return res.status(400).json({
                 success: false,
@@ -326,18 +357,41 @@ const updateTask = async (req, res, next) => {
             });
         }
 
+        const nowISO = new Date().toISOString();
         updateData.updatedAt = Timestamp.now();
+        updateData.lastUpdatedAt = nowISO;
+        updateData.lastUpdatedBy =
+            (typeof lastUpdatedBy === "string" && lastUpdatedBy.trim()) ||
+            (req.user.email ? req.user.email.split("@")[0] : "Collaborator");
 
         const task = await taskModel.updateTask(
             req.params.id,
             req.user.uid,
-            updateData
+            updateData,
+            { expectedVersion, activityItem }
         );
 
         if (!task) {
             return res.status(404).json({
                 success: false,
                 message: "Task not found."
+            });
+        }
+
+        if (task.__forbidden) {
+            return res.status(403).json({
+                success: false,
+                message: task.reason
+            });
+        }
+
+        if (task.__conflict) {
+            return res.status(409).json({
+                success: false,
+                code: "VERSION_CONFLICT",
+                message: "This task was updated by another collaborator. Please review the latest version.",
+                latestTask: task.latestTask,
+                currentVersion: task.currentVersion
             });
         }
 
@@ -351,13 +405,20 @@ const updateTask = async (req, res, next) => {
     }
 };
 
-// DELETE TASK
+// DELETE TASK (Owner only)
 const deleteTask = async (req, res, next) => {
     try {
         const deleted = await taskModel.deleteTask(
             req.params.id,
             req.user.uid
         );
+
+        if (deleted && deleted.__forbidden) {
+            return res.status(403).json({
+                success: false,
+                message: deleted.reason
+            });
+        }
 
         if (!deleted) {
             return res.status(404).json({
