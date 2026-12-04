@@ -1,7 +1,29 @@
 import { getFreshIdToken } from './firebase';
+import { CollaboratorCandidate, SharePermission, TaskInvitation } from '../types/sharing';
+import { TaskSenseCompareResponse, TaskSenseExperienceLevel } from '../types';
+import {
+  ActionIQCompareResponse,
+  BreakdownComplexity,
+  BreakdownCompareResponse,
+  DescriptionImproveCompareResponse,
+} from '../types/ai';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 const TOKEN_KEY = 'taskflow_auth_token_v3';
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  data?: any;
+
+  constructor(message: string, status: number, code?: string, data?: any) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.data = data;
+  }
+}
 
 export const getStoredToken = (): string | null => {
   return localStorage.getItem(TOKEN_KEY);
@@ -53,7 +75,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   if (!response.ok) {
     const errorMsg = data.message || `Request failed with status ${response.status}`;
-    throw new Error(errorMsg);
+    throw new ApiError(errorMsg, response.status, data.code, data);
   }
 
   return data;
@@ -114,6 +136,7 @@ export const api = {
     tags?: string[];
     assignedTo?: string | null;
     estimatedHours?: number | null;
+    ownerName?: string | null;
   }) {
     return request<{ success: boolean; data: any }>('/tasks', {
       method: 'POST',
@@ -135,6 +158,15 @@ export const api = {
       tags?: string[];
       assignedTo?: string | null;
       estimatedHours?: number | null;
+      completedAt?: string | null;
+      lastUpdatedBy?: string;
+      expectedVersion?: number;
+      activityItem?: {
+        id?: string;
+        actorName?: string;
+        action: string;
+        timestamp?: string;
+      };
     }
   ) {
     return request<{ success: boolean; data: any }>(`/tasks/${taskId}`, {
@@ -191,10 +223,6 @@ export const api = {
 
   // ── AI endpoints ──────────────────────────────────────────────────────────
 
-  /**
-   * Analyses an array of tasks and returns AI-suggested priorities and ordering.
-   * The API key is kept server-side; the frontend only sends task metadata.
-   */
   async aiPrioritizeTasks(tasks: Array<{
     id: string;
     title: string;
@@ -221,9 +249,6 @@ export const api = {
     });
   },
 
-  /**
-   * Returns the single best next task to focus on.
-   */
   async aiGetNextTask(tasks: Array<{
     id: string;
     title: string;
@@ -250,12 +275,6 @@ export const api = {
     });
   },
 
-  /**
-   * Breaks a large task into 3–5 actionable subtasks.
-   */
-  /**
-   * Side-by-side Priority Analysis (Google Gemini vs Groq).
-   */
   async aiComparePrioritizeTasks(
     tasks: Array<{
       id: string;
@@ -315,9 +334,6 @@ export const api = {
     });
   },
 
-  /**
-   * Side-by-side "What Should I Do Next?" (Google Gemini vs Groq).
-   */
   async aiCompareNextTask(
     tasks: Array<{
       id: string;
@@ -372,6 +388,191 @@ export const api = {
     }>('/ai/compare-next-task', {
       method: 'POST',
       body: JSON.stringify({ tasks }),
+    });
+  },
+
+  async aiCompareBreakdown(payload: {
+    title: string;
+    description?: string;
+    complexity?: BreakdownComplexity;
+    dueDate?: string;
+  }) {
+    return request<{ success: boolean; data: BreakdownCompareResponse }>(
+      '/ai/compare-breakdown',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  async compareTaskSense(payload: {
+    taskDescription: string;
+    experienceLevel: TaskSenseExperienceLevel;
+    additionalRequirements?: string;
+    taskContext?: {
+      title?: string;
+      priority?: string;
+      status?: string;
+      dueDate?: string;
+      pendingCount?: number;
+      overdueCount?: number;
+      completedCount?: number;
+    } | null;
+  }) {
+    return request<{ success: boolean; data: TaskSenseCompareResponse }>(
+      '/ai/tasksense/compare',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  async aiCompareImproveDescription(payload: {
+    description: string;
+    focus?: 'balanced' | 'clarity' | 'details' | 'actionable';
+    taskTitle?: string;
+  }) {
+    return request<{ success: boolean; data: DescriptionImproveCompareResponse }>(
+      '/ai/compare-improve-description',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  async aiCompareActionIQ(payload: {
+    notesText?: string;
+    tasks?: Array<{
+      id: string;
+      title: string;
+      description?: string;
+      dueDate?: string | null;
+      priority?: string;
+      status?: string;
+      category?: string;
+    }>;
+    mode: 'notes' | 'workspace';
+  }) {
+    return request<{ success: boolean; data: ActionIQCompareResponse }>(
+      '/ai/compare-actioniq',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  async getEmailStatus() {
+    return request<{
+      success: boolean;
+      data: {
+        configured: boolean;
+        host: string | null;
+        port: number;
+        secure: boolean;
+        from: string | null;
+      };
+    }>('/shares/email-status', { method: 'GET' });
+  },
+
+  async sendTestEmail(email?: string) {
+    return request<{ success: boolean; message: string; data: any }>('/shares/test-email', {
+      method: 'POST',
+      body: JSON.stringify(email ? { email } : {}),
+    });
+  },
+
+  // ── Task Sharing, Invitations & Notifications ─────────────────────────────
+
+  async lookupUserByEmail(email: string) {
+    return request<{ success: boolean; data: CollaboratorCandidate }>(
+      `/shares/lookup?email=${encodeURIComponent(email.trim().toLowerCase())}`,
+      { method: 'GET' }
+    );
+  },
+
+  async sendShareInvitation(payload: {
+    taskId: string;
+    recipientEmail: string;
+    permission: SharePermission;
+  }) {
+    return request<{ success: boolean; message: string; data: TaskInvitation }>('/shares/invite', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getShareInvitations() {
+    return request<{
+      success: boolean;
+      data: { incoming: TaskInvitation[]; outgoing: TaskInvitation[] };
+    }>('/shares/invitations', { method: 'GET' });
+  },
+
+  async acceptShareInvitation(invitationId: string) {
+    return request<{ success: boolean; message: string; data: { invitation: TaskInvitation; task: any } }>(
+      `/shares/invitations/${invitationId}/accept`,
+      { method: 'POST' }
+    );
+  },
+
+  async declineShareInvitation(invitationId: string) {
+    return request<{ success: boolean; message: string; data: TaskInvitation }>(
+      `/shares/invitations/${invitationId}/decline`,
+      { method: 'POST' }
+    );
+  },
+
+  async revokeShareInvitation(invitationId: string) {
+    return request<{ success: boolean; message: string; data: TaskInvitation }>(
+      `/shares/invitations/${invitationId}/revoke`,
+      { method: 'POST' }
+    );
+  },
+
+  async updateCollaboratorPermission(
+    taskId: string,
+    userId: string,
+    permission: SharePermission
+  ) {
+    return request<{ success: boolean; message: string; data: any }>(
+      `/shares/tasks/${taskId}/collaborators/${userId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ permission }),
+      }
+    );
+  },
+
+  async removeCollaborator(taskId: string, userId: string) {
+    return request<{ success: boolean; message: string; data: any }>(
+      `/shares/tasks/${taskId}/collaborators/${userId}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async getNotifications() {
+    return request<{ success: boolean; data: any[] }>('/shares/notifications', { method: 'GET' });
+  },
+
+  async markNotificationReadApi(id: string) {
+    return request<{ success: boolean; data: any }>(`/shares/notifications/${id}/read`, {
+      method: 'PUT',
+    });
+  },
+
+  async markAllNotificationsReadApi() {
+    return request<{ success: boolean; message: string }>('/shares/notifications/read-all', {
+      method: 'PUT',
+    });
+  },
+
+  async clearNotificationsApi() {
+    return request<{ success: boolean; message: string }>('/shares/notifications', {
+      method: 'DELETE',
     });
   },
 };

@@ -10,6 +10,7 @@ interface MyTasksPageProps {
   onViewTask: (task: Task) => void;
   onEditTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
+  onShareTask?: (task: Task) => void;
 }
 
 export const MyTasksPage: React.FC<MyTasksPageProps> = ({
@@ -17,6 +18,7 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({
   onViewTask,
   onEditTask,
   onDeleteTask,
+  onShareTask,
 }) => {
   const [showAIPrioritize, setShowAIPrioritize] = useState(false);
 
@@ -68,6 +70,7 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({
         onEditTask={onEditTask}
         onDeleteTask={onDeleteTask}
         onAddTask={onAddTask}
+        onShareTask={onShareTask}
       />
     </div>
   );

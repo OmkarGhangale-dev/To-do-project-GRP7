@@ -424,3 +424,213 @@ describe("AI Compare Prioritize — POST /api/ai/compare-prioritize", () => {
         expect(groq.metrics.clarity).toBeGreaterThan(0);
     });
 });
+
+// ── POST /api/ai/compare-breakdown ───────────────────────────────────────────
+
+describe("AI Compare Breakdown — POST /api/ai/compare-breakdown", () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const breakdownPayload = {
+        summary: "Divide v2 release into backend readiness, UI rollout, QA, and launch checks.",
+        subtasks: [
+            { order: 1, title: "Finalize API contract", notes: "Lock endpoints", estimatedMinutes: 45, suggestedPriority: "High", suggestedDueDate: "2026-06-10" },
+            { order: 2, title: "Build UI form", notes: "Connect state", estimatedMinutes: 60, suggestedPriority: "High", suggestedDueDate: "2026-06-11" },
+            { order: 3, title: "Run integration tests", notes: "Verify API and UI", estimatedMinutes: 40, suggestedPriority: "Medium", suggestedDueDate: "2026-06-12" },
+            { order: 4, title: "Stage deploy & smoke test", notes: "Check logs", estimatedMinutes: 30, suggestedPriority: "Medium", suggestedDueDate: "2026-06-13" },
+            { order: 5, title: "Production release", notes: "Notify stakeholders", estimatedMinutes: 25, suggestedPriority: "Low", suggestedDueDate: "2026-06-14" },
+        ],
+    };
+
+    test("missing auth token → 401", async () => {
+        const res = await request(app)
+            .post("/api/ai/compare-breakdown")
+            .send({ title: "Launch v2" });
+        expect(res.status).toBe(401);
+    });
+
+    test("missing title → 400", async () => {
+        const res = await request(app)
+            .post("/api/ai/compare-breakdown")
+            .set("Authorization", AUTH_HEADER)
+            .send({ description: "No title" });
+        expect(res.status).toBe(400);
+    });
+
+    test("both Gemini and Groq succeed → 200 with subtasks and independent error tolerance", async () => {
+        mockGeminiGenerateContent.mockResolvedValueOnce({
+            response: { text: () => JSON.stringify(breakdownPayload) },
+        });
+        mockGroqCreate.mockResolvedValueOnce({
+            choices: [{ message: { content: JSON.stringify(breakdownPayload) } }],
+        });
+
+        const res = await request(app)
+            .post("/api/ai/compare-breakdown")
+            .set("Authorization", AUTH_HEADER)
+            .send({ title: "Launch v2", description: "Ship full flow", complexity: "Moderate" });
+
+        expect(res.status).toBe(200);
+        expect(res.body.success).toBe(true);
+        expect(res.body.data.gemini.status).toBe("success");
+        expect(res.body.data.gemini.subtasks).toHaveLength(5);
+        expect(res.body.data.groq.status).toBe("success");
+        expect(res.body.data.groq.subtasks).toHaveLength(5);
+
+        // Independent failure test: Gemini fails while Groq succeeds
+        mockGeminiGenerateContent.mockRejectedValueOnce(new Error("Gemini rate limit"));
+        mockGroqCreate.mockResolvedValueOnce({
+            choices: [{ message: { content: JSON.stringify(breakdownPayload) } }],
+        });
+
+        const partialRes = await request(app)
+            .post("/api/ai/compare-breakdown")
+            .set("Authorization", AUTH_HEADER)
+            .send({ title: "Launch v2" });
+
+        expect(partialRes.status).toBe(200);
+        expect(partialRes.body.data.gemini.status).toBe("error");
+        expect(partialRes.body.data.gemini.error).toContain("Gemini rate limit");
+        expect(partialRes.body.data.groq.status).toBe("success");
+    });
+});
+
+// ── POST /api/ai/tasksense/compare ───────────────────────────────────────────
+
+describe("AI Compare TaskSense — POST /api/ai/tasksense/compare", () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const tasksensePayload = {
+        estimated_hours: { minimum: 4, maximum: 6 },
+        difficulty: "Medium",
+        effort: "Moderate",
+        complexity: "Intermediate",
+        required_skills: ["React", "Express", "Firestore"],
+        required_resources: ["Test staging env"],
+        recommendations: ["Add optimistic concurrency check", "Write integration tests"],
+        risk_warnings: ["Tight deadline with 1 overdue task"],
+        workload_insights: "Fits well if scheduled before Thursday.",
+        explanation: "Includes frontend wiring and Firestore rules validation.",
+        assumptions: ["Firebase project is already configured"],
+    };
+
+    test("missing auth token → 401 and empty description → 400", async () => {
+        const unauth = await request(app).post("/api/ai/tasksense/compare").send({ taskDescription: "Test" });
+        expect(unauth.status).toBe(401);
+
+        const bad = await request(app)
+            .post("/api/ai/tasksense/compare")
+            .set("Authorization", AUTH_HEADER)
+            .send({ taskDescription: "" });
+        expect(bad.status).toBe(400);
+    });
+
+    test("both providers return valid TaskSense comparison → 200", async () => {
+        mockGeminiGenerateContent.mockResolvedValueOnce({
+            response: { text: () => JSON.stringify(tasksensePayload) },
+        });
+        mockGroqCreate.mockResolvedValueOnce({
+            choices: [{ message: { content: JSON.stringify(tasksensePayload) } }],
+        });
+
+        const res = await request(app)
+            .post("/api/ai/tasksense/compare")
+            .set("Authorization", AUTH_HEADER)
+            .send({
+                taskDescription: "Implement real-time notification sync",
+                experienceLevel: "Intermediate",
+                taskContext: { pendingCount: 3, overdueCount: 1, completedCount: 5 },
+            });
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.gemini.success).toBe(true);
+        expect(res.body.data.gemini.data.estimated_hours).toEqual({ minimum: 4, maximum: 6 });
+        expect(res.body.data.groq.success).toBe(true);
+        expect(res.body.data.groq.data.risk_warnings.length).toBeGreaterThan(0);
+    });
+});
+
+// ── POST /api/ai/compare-improve-description ─────────────────────────────────
+
+describe("AI Compare Description Improver — POST /api/ai/compare-improve-description", () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const improverPayload = {
+        improved: "Investigate intermittent session timeout after JWT refresh and add automated regression tests.",
+        highlights: ["Clarified root symptom", "Added measurable acceptance step"],
+        indicators: [
+            { category: "Grammar", scoreBefore: 5, scoreAfter: 9, note: "Fixed punctuation and flow" },
+            { category: "Clarity", scoreBefore: 4, scoreAfter: 9, note: "Specified exact failure scenario" },
+            { category: "Professional tone", scoreBefore: 5, scoreAfter: 9, note: "Concise engineering phrasing" },
+            { category: "Sentence structure", scoreBefore: 4, scoreAfter: 9, note: "Single clear imperative sentence" },
+            { category: "Actionability", scoreBefore: 4, scoreAfter: 9, note: "Includes verification step" },
+        ],
+    };
+
+    test("improves description across both providers → 200", async () => {
+        mockGeminiGenerateContent.mockResolvedValueOnce({
+            response: { text: () => JSON.stringify(improverPayload) },
+        });
+        mockGroqCreate.mockResolvedValueOnce({
+            choices: [{ message: { content: JSON.stringify(improverPayload) } }],
+        });
+
+        const res = await request(app)
+            .post("/api/ai/compare-improve-description")
+            .set("Authorization", AUTH_HEADER)
+            .send({ description: "fix login kickout bug check token", focus: "actionable" });
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.gemini.status).toBe("success");
+        expect(res.body.data.gemini.improved).toContain("regression tests");
+        expect(res.body.data.groq.status).toBe("success");
+        expect(res.body.data.groq.indicators).toHaveLength(5);
+    });
+});
+
+// ── POST /api/ai/compare-actioniq ────────────────────────────────────────────
+
+describe("AI Compare ActionIQ — POST /api/ai/compare-actioniq", () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const actionPayload = {
+        summary: "Extracted 2 concrete next actions.",
+        actions: [
+            {
+                title: "Verify SMTP TLS credentials",
+                description: "Send a test email via POST /api/shares/test-email.",
+                reason: "Unblocks reliable team invitation emails.",
+                assignee: "Omkar",
+                deadline: "2026-06-12",
+                priority: "High",
+            },
+            {
+                title: "Review overdue bug triage",
+                description: "Assign priority fixes before sprint demo.",
+                reason: "Prevents release slip.",
+                assignee: null,
+                deadline: null,
+                priority: "Urgent",
+            },
+        ],
+    };
+
+    test("supports notes mode and workspace mode → 200", async () => {
+        mockGeminiGenerateContent.mockResolvedValueOnce({
+            response: { text: () => JSON.stringify(actionPayload) },
+        });
+        mockGroqCreate.mockResolvedValueOnce({
+            choices: [{ message: { content: JSON.stringify(actionPayload) } }],
+        });
+
+        const res = await request(app)
+            .post("/api/ai/compare-actioniq")
+            .set("Authorization", AUTH_HEADER)
+            .send({ mode: "notes", notesText: "Omkar should verify SMTP TLS by Friday." });
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.gemini.status).toBe("success");
+        expect(res.body.data.gemini.actions).toHaveLength(2);
+        expect(res.body.data.groq.status).toBe("success");
+        expect(res.body.data.groq.actions[0].reason).toContain("invitation");
+    });
+});

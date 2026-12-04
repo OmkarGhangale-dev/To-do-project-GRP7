@@ -1,6 +1,6 @@
 # TaskFlow
 
-TaskFlow is a full-stack, AI-enhanced task management application. It combines a React 19 + TypeScript + Tailwind CSS frontend with a Node.js + Express.js backend backed by Firebase Firestore and Firebase Authentication. AI-powered features (task prioritisation and next-task recommendations) are delivered through a dual-engine integration of **Google Gemini** and **Groq**, comparing both APIs side by side.
+TaskFlow is a full-stack, AI-enhanced task management and real-time collaboration application. It combines a React 19 + TypeScript + Tailwind CSS frontend with a Node.js + Express.js backend backed by Firebase Firestore and Firebase Authentication. It includes **email-based task sharing with permission controls**, **Cloud Firestore real-time synchronization**, and a dual-engine AI integration of **Google Gemini** and **Groq**.
 
 ---
 
@@ -16,11 +16,19 @@ TaskFlow is a full-stack, AI-enhanced task management application. It combines a
 
 ### Views
 - **Dashboard Overview** — Summary cards (total, overdue, high-priority, completed), recent tasks, quick actions
-- **My Tasks** — Filterable and sortable task table with inline actions
-- **Kanban Board** — Drag-free column view organised by task status
+- **My Tasks** — Filterable and sortable task table with inline status updates, overdue indicators, and Share action
+- **Shared With Me** — Collaborative workspace displaying pending invitations (Accept / Decline) and accepted shared tasks with live sync status, filters, and role-based actions
+- **Kanban Board** — Drag-and-drop column view organised by task status
 - **Calendar** — Month/week/day calendar displaying tasks by due date
 - **Completed Tasks** — Archive of finished tasks
 - **Analytics** — Charts and statistics on productivity trends
+
+### Email-Based Task Sharing & Real-Time Collaboration
+- **Registered User Lookup** — Validate collaborator email addresses against registered TaskFlow accounts before inviting
+- **Invitation Workflow** — Supports `pending`, `accepted`, `declined`, `revoked`, and `expired` states with in-app invitation notifications and optional Cloud Functions email delivery (`functions/index.js`)
+- **Role-Based Permissions** — Owners can grant **View Only** (`view`) or **Can Edit** (`edit`) access, adjust permissions at any time, revoke invitations, or remove collaborators
+- **Real-Time Synchronization** — Uses Cloud Firestore `onSnapshot` listeners (`frontend/src/services/realtimeSync.ts`) for owned tasks, shared tasks, invitations, and notifications so changes propagate across browser sessions without manual refreshes
+- **Concurrent Edit Conflict Handling** — Uses optimistic task `version` checks (`409 VERSION_CONFLICT`) and in-modal reload/overwrite prompts when multiple collaborators edit the same task simultaneously
 
 ### AI Assistant (Dual-Engine — Gemini vs Groq)
 - **AI Priority Analysis** — Sends all pending tasks to both Google Gemini and Groq simultaneously; each engine returns a recommended priority (High / Medium / Low), a suggested execution order, and a one-sentence reason per task. Results are displayed side by side with Speed (ms), Accuracy (/10), and Clarity (/10) metrics
@@ -392,6 +400,23 @@ All AI endpoints require authentication and expect `{ "tasks": [...] }` in the r
 | `POST` | `/compare-prioritize` | **Dual-engine**: run identical priority analysis on Gemini and Groq in parallel; return both results with Speed/Accuracy/Clarity metrics |
 | `POST` | `/compare-next-task` | **Dual-engine**: run identical next-task recommendation on Gemini and Groq in parallel; return both results with Speed/Accuracy/Clarity metrics |
 
+### Shares & Notifications — `/api/shares`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/lookup?email=...` | ✅ | Look up a registered user by exact email for invitation |
+| `POST` | `/invite` | ✅ | Send a task collaboration invitation (`view` or `edit`) |
+| `GET` | `/invitations` | ✅ | List incoming and outgoing invitations for the user |
+| `POST` | `/invitations/:id/accept` | ✅ | Accept a pending invitation and join the shared task |
+| `POST` | `/invitations/:id/decline` | ✅ | Decline a pending invitation |
+| `POST` | `/invitations/:id/revoke` | ✅ | Revoke an invitation (task owner only) |
+| `PUT` | `/tasks/:taskId/collaborators/:userId` | ✅ | Update collaborator permission (`view` / `edit`, owner only) |
+| `DELETE` | `/tasks/:taskId/collaborators/:userId` | ✅ | Remove a collaborator or leave a shared task |
+| `GET` | `/notifications` | ✅ | Fetch persistent user notifications |
+| `PUT` | `/notifications/:id/read` | ✅ | Mark a notification as read |
+| `PUT` | `/notifications/read-all` | ✅ | Mark all notifications as read |
+| `DELETE` | `/notifications` | ✅ | Clear user notifications |
+
 ### Admin — `/api/admin` (Admin role required)
 
 | Method | Path | Auth | Description |
@@ -443,6 +468,7 @@ All AI endpoints require authentication and expect `{ "tasks": [...] }` in the r
 
 ## 📄 Additional Documentation
 
+- [`FIREBASE_SETUP_GUIDE.md`](FIREBASE_SETUP_GUIDE.md) — Step-by-step Firebase Console, Security Rules, Indexes, and Cloud Functions setup guide
 - [`docs/database-design.md`](docs/database-design.md) — Firestore collection structure, field definitions, and data flow
 - [`docs/frontend-backend-api-contract.md`](docs/frontend-backend-api-contract.md) — Detailed API request/response contracts
 - [`database/README.md`](database/README.md) — Firestore rules and index explanations

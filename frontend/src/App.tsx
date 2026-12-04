@@ -19,10 +19,12 @@ import { DeleteConfirmModal } from './components/common/DeleteConfirmModal';
 // Task Modals
 import { TaskModal } from './components/tasks/TaskModal';
 import { TaskDetailModal } from './components/tasks/TaskDetailModal';
+import { ShareTaskModal } from './components/tasks/ShareTaskModal';
 
 // User Pages
 import { DashboardOverview } from './pages/user/DashboardOverview';
 import { MyTasksPage } from './pages/user/MyTasksPage';
+import { SharedWithMePage } from './pages/user/SharedWithMePage';
 import { CalendarPage } from './pages/user/CalendarPage';
 import { KanbanPage } from './pages/user/KanbanPage';
 import { CompletedTasksPage } from './pages/user/CompletedTasksPage';
@@ -30,6 +32,11 @@ import { AnalyticsPage } from './pages/user/AnalyticsPage';
 import { NotificationsPage } from './pages/user/NotificationsPage';
 import { SettingsPage } from './pages/user/SettingsPage';
 import { AIAssistantPage } from './pages/user/AIAssistantPage';
+import { SmartTaskManagerPage } from './pages/user/SmartTaskManagerPage';
+import { TaskBreakdownPage } from './pages/user/TaskBreakdownPage';
+import { TaskSensePage } from './pages/user/TaskSensePage';
+import { TaskDescriptionImproverPage } from './pages/user/TaskDescriptionImproverPage';
+import { ActionIQPage } from './pages/user/ActionIQPage';
 
 // Admin Pages
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
@@ -40,7 +47,7 @@ import { AdminActivityLogsPage } from './pages/admin/AdminActivityLogsPage';
 import { CategoriesPrioritiesPage } from './pages/admin/CategoriesPrioritiesPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 
-import { Task, TaskStatus } from './types';
+import { Task, TaskStatus, TaskPrefillData } from './types';
 
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, activeRole, currentUser, setActiveRole } = useAuth();
@@ -74,9 +81,11 @@ const MainAppContent: React.FC = () => {
   const [taskToEdit, setTaskToEdit] = useState<Task | null>(null);
   const [defaultTaskDate, setDefaultTaskDate] = useState<string | undefined>(undefined);
   const [defaultTaskStatus, setDefaultTaskStatus] = useState<TaskStatus | undefined>('To Do');
+  const [taskPrefill, setTaskPrefill] = useState<TaskPrefillData | null>(null);
 
   const [viewingTask, setViewingTask] = useState<Task | null>(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
+  const [sharingTask, setSharingTask] = useState<Task | null>(null);
 
   // If not authenticated, render auth views
   if (!isAuthenticated) {
@@ -97,13 +106,23 @@ const MainAppContent: React.FC = () => {
   // Handlers for task creation & editing
   const handleOpenAddTask = () => {
     setTaskToEdit(null);
+    setTaskPrefill(null);
     setDefaultTaskDate(undefined);
+    setDefaultTaskStatus('To Do');
+    setIsTaskModalOpen(true);
+  };
+
+  const handleOpenAddTaskWithPrefill = (prefill: TaskPrefillData) => {
+    setTaskToEdit(null);
+    setTaskPrefill(prefill);
+    setDefaultTaskDate(prefill.dueDate || undefined);
     setDefaultTaskStatus('To Do');
     setIsTaskModalOpen(true);
   };
 
   const handleAddTaskWithDate = (date: string) => {
     setTaskToEdit(null);
+    setTaskPrefill(null);
     setDefaultTaskDate(date);
     setDefaultTaskStatus('To Do');
     setIsTaskModalOpen(true);
@@ -111,12 +130,14 @@ const MainAppContent: React.FC = () => {
 
   const handleAddTaskToColumn = (status: TaskStatus) => {
     setTaskToEdit(null);
+    setTaskPrefill(null);
     setDefaultTaskDate(undefined);
     setDefaultTaskStatus(status);
     setIsTaskModalOpen(true);
   };
 
   const handleEditTask = (task: Task) => {
+    setTaskPrefill(null);
     setTaskToEdit(task);
     setIsTaskModalOpen(true);
   };
@@ -127,6 +148,10 @@ const MainAppContent: React.FC = () => {
 
   const handleDeleteTask = (task: Task) => {
     setDeletingTask(task);
+  };
+
+  const handleShareTask = (task: Task) => {
+    setSharingTask(task);
   };
 
   // Render current active page
@@ -187,6 +212,15 @@ const MainAppContent: React.FC = () => {
             onViewTask={handleViewTask}
             onEditTask={handleEditTask}
             onDeleteTask={handleDeleteTask}
+            onShareTask={handleShareTask}
+          />
+        );
+      case 'shared':
+        return (
+          <SharedWithMePage
+            onViewTask={handleViewTask}
+            onEditTask={handleEditTask}
+            onNavigate={(page) => setCurrentPage(page)}
           />
         );
       case 'calendar':
@@ -218,6 +252,16 @@ const MainAppContent: React.FC = () => {
         return <AnalyticsPage />;
       case 'ai-assistant':
         return <AIAssistantPage />;
+      case 'smart-manager':
+        return <SmartTaskManagerPage onViewTask={handleViewTask} />;
+      case 'task-breakdown':
+        return <TaskBreakdownPage onAddSubtaskToTasks={handleOpenAddTaskWithPrefill} />;
+      case 'tasksense':
+        return <TaskSensePage onApplyEstimate={handleOpenAddTaskWithPrefill} />;
+      case 'description-improver':
+        return <TaskDescriptionImproverPage onCreateTaskFromImproved={handleOpenAddTaskWithPrefill} />;
+      case 'actioniq':
+        return <ActionIQPage />;
       case 'notifications':
         return <NotificationsPage />;
       case 'settings':
@@ -277,10 +321,14 @@ const MainAppContent: React.FC = () => {
       {/* Global Modals */}
       <TaskModal
         isOpen={isTaskModalOpen}
-        onClose={() => setIsTaskModalOpen(false)}
+        onClose={() => {
+          setIsTaskModalOpen(false);
+          setTaskPrefill(null);
+        }}
         taskToEdit={taskToEdit}
         defaultDate={defaultTaskDate}
         defaultStatus={defaultTaskStatus}
+        prefillData={taskPrefill}
       />
 
       <TaskDetailModal
@@ -295,6 +343,15 @@ const MainAppContent: React.FC = () => {
           setViewingTask(null);
           handleDeleteTask(task);
         }}
+        onShare={(task) => {
+          handleShareTask(task);
+        }}
+      />
+
+      <ShareTaskModal
+        isOpen={sharingTask !== null}
+        onClose={() => setSharingTask(null)}
+        task={sharingTask}
       />
 
       {deletingTask && (

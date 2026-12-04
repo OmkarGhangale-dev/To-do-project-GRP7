@@ -10,6 +10,7 @@ const categoryRoutes = require("./routes/categoryRoutes");
 const authRoutes = require("./routes/authRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const aiRoutes = require("./routes/aiRoutes");
+const shareRoutes = require("./routes/shareRoutes");
 const errorHandler = require("./middlewares/errorHandler");
 
 const app = express();
@@ -49,6 +50,7 @@ app.use("/api/tasks", taskRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/shares", shareRoutes);
 
 // 404 route
 app.use((req, res) => {
